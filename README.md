@@ -11,16 +11,25 @@ ChatFlow keeps your reading position in long AI conversations. A Chrome extensio
 
 ## Install
 
-ChatFlow isn't in the Chrome Web Store yet. You build it from this repo and load it into Chrome yourself. It takes about five minutes.
+ChatFlow isn't in the Chrome Web Store yet. Download the ready-made extension (quickest), or build it from this repo. Either way you load it into Chrome yourself; it needs Chrome 116 or newer.
 
-### What you need
+### Option 1: download (about two minutes)
 
-- **Google Chrome** 116 or newer, on macOS or Windows
+1. Go to [Releases](https://github.com/kishore600/chatflow/releases) and download **ChatFlow-extension-0.2.0.zip** from the newest release.
+2. Unzip it to a folder you'll keep, such as Documents. Chrome loads the extension from that folder, so don't delete it.
+3. Open `chrome://extensions` in Chrome and turn on **Developer mode** (top-right switch).
+4. Click **Load unpacked** and choose the unzipped folder (the one that contains `manifest.json`).
+5. Click the puzzle-piece icon in the toolbar and pin **ChatFlow**. A welcome page opens.
+
+### Option 2: build it yourself (about five minutes)
+
+You need:
+
 - **Git**: [git-scm.com/downloads](https://git-scm.com/downloads)
 - **Node.js** 22 or newer: [nodejs.org](https://nodejs.org)
 - **pnpm**: after installing Node.js, run `npm install -g pnpm`
 
-### 1. Download and build
+Then:
 
 ```bash
 git clone https://github.com/kishore600/chatflow.git
@@ -29,16 +38,9 @@ pnpm install
 pnpm build:extension
 ```
 
-The extension is now in the `apps/extension/dist` folder. Keep the `chatflow` folder: Chrome loads the extension from it.
+The extension is now in `chatflow/apps/extension/dist`. Add it to Chrome as in steps 3 to 5 of Option 1, choosing that `dist` folder. Keep the `chatflow` folder: Chrome loads the extension from it.
 
-### 2. Add it to Chrome
-
-1. Open `chrome://extensions` in Chrome.
-2. Turn on **Developer mode** (top-right switch).
-3. Click **Load unpacked** and choose the `chatflow/apps/extension/dist` folder (the one that contains `manifest.json`).
-4. Click the puzzle-piece icon in the toolbar and pin **ChatFlow**. A welcome page opens.
-
-### 3. Try it
+### Try it
 
 1. Open a conversation on [chatgpt.com](https://chatgpt.com), [claude.ai](https://claude.ai), [gemini.google.com](https://gemini.google.com) or [notebooklm.google.com](https://notebooklm.google.com). Tabs that were already open need a refresh first.
 2. Click the ChatFlow icon: the popup shows whether the page is recognised and lets you turn on Reading Lock.
@@ -46,18 +48,20 @@ The extension is now in the `apps/extension/dist` folder. Keep the `chatflow` fo
 
 ### Update to a newer version
 
-```bash
-cd chatflow
-git pull
-pnpm install
-pnpm build:extension
-```
+- **Downloaded:** download the new zip from [Releases](https://github.com/kishore600/chatflow/releases) and unzip it over the same folder, replacing the old files.
+- **Built yourself:** in the `chatflow` folder, run:
 
-Then click the reload icon on ChatFlow's card in `chrome://extensions`, and refresh your chat tabs.
+  ```bash
+  git pull
+  pnpm install
+  pnpm build:extension
+  ```
+
+Then click the reload icon on ChatFlow's card in `chrome://extensions`, and refresh your chat tabs. Your bookmarks and settings are kept.
 
 ### Desktop app (optional)
 
-The extension works on its own. The desktop app adds a floating panel, a menu bar/tray icon, global shortcuts and a bookmarks window.
+The extension works on its own. The desktop app adds a floating panel, a menu bar/tray icon, global shortcuts and a bookmarks window. It isn't in the release yet, so build it from source (Option 2's requirements and `pnpm install` first).
 
 Run it from source (the first start downloads Electron, so it takes a minute):
 
