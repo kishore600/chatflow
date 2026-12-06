@@ -2,45 +2,126 @@
 
 Stay in the conversation. Never lose your place.
 
-ChatFlow keeps your reading position in long AI conversations. A Chrome extension adds Reading Lock, Follow Latest, a question navigator and Ask in place (ask about a passage without losing your place) to ChatGPT, Claude, Gemini and NotebookLM. An optional desktop companion (Windows/macOS) adds a floating panel, tray/menu bar control, global shortcuts and a bookmarks view. No API keys, no accounts, and ChatFlow never submits messages.
+ChatFlow keeps your reading position in long AI conversations. A Chrome extension adds Reading Lock, Follow Latest, a question navigator and Ask in place (ask about a passage without losing your place) to ChatGPT, Claude, Gemini and NotebookLM. An optional desktop companion (macOS/Windows) adds a floating panel, tray/menu bar control, global shortcuts and a bookmarks view. No API keys, no accounts, and ChatFlow never sends messages for you.
 
-## Status: extension 0.2.0, desktop 0.1.0 (pre-release)
+- **Reading Lock:** the page stays where you are reading while an answer streams in.
+- **Question navigator:** every question in the chat, in a list you can jump through.
+- **Ask in place:** select a passage, ask about it, read the answer, then go back to the exact paragraph you were reading.
+- **Bookmarks and history:** saved on your computer only.
 
-- Built and tested: extension for four sites, desktop companion, pairing (mutual HMAC-SHA256, 12-character code, no secret sent over the socket), bookmarks, history, export/delete, packaging.
-- Tests: 547 unit (24 files), 10 scroll e2e, 20 extension e2e, 12 desktop e2e, 2 packaged smoke. See [docs/TESTING.md](docs/TESTING.md).
-- **Not verified against the live sites.** Selectors for ChatGPT, Claude, Gemini and NotebookLM are tested only against synthetic fixtures. Expect some breakage until the manual live-site checks in [docs/RELEASE.md](docs/RELEASE.md) are done.
-- **Builds are not Developer-ID signed** (mac builds are ad-hoc signed so the hardened Electron binary runs). macOS shows a Gatekeeper warning; Windows shows SmartScreen. See [docs/INSTALL.md](docs/INSTALL.md).
-- The Windows installer was built on macOS and has not been run on Windows.
-- Auto-update needs a publish feed and is not configured; "Check for updates" says so.
-- Native desktop AI apps (Claude Desktop, ChatGPT Desktop, terminals) are not supported. Chrome only.
+## Install
 
-Details: [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md), [docs/PLATFORM-COMPATIBILITY.md](docs/PLATFORM-COMPATIBILITY.md).
+ChatFlow isn't in the Chrome Web Store yet. You build it from this repo and load it into Chrome yourself. It takes about five minutes.
 
-## Quick start (users)
+### What you need
 
-Full steps in [docs/INSTALL.md](docs/INSTALL.md).
+- **Google Chrome** 116 or newer, on macOS or Windows
+- **Git**: [git-scm.com/downloads](https://git-scm.com/downloads)
+- **Node.js** 22 or newer: [nodejs.org](https://nodejs.org)
+- **pnpm**: after installing Node.js, run `npm install -g pnpm`
 
-1. **Desktop app (optional).** Open the installer from `apps/desktop/release/` (`ChatFlow-0.1.0-mac-arm64.dmg`, `-mac-x64.dmg`, or `ChatFlow-0.1.0-win-setup-x64.exe` / `-arm64.exe`). Approve the unsigned-app warning. (Re-pair if you paired with an earlier build; old pairings are not carried over.)
-2. **Extension.** Unzip `release/ChatFlow-extension-0.2.0.zip` (or use `apps/extension/dist`), open `chrome://extensions`, enable Developer mode, **Load unpacked**.
-3. **Pair.** In the desktop app click **Pair**, then enter the 12-character code in the extension popup (**Connect desktop**). The code is valid for 5 minutes.
-4. Open a conversation on a supported site. Use the popup, the in-page navigator or the shortcuts below.
+### 1. Download and build
 
-The extension works on its own without the desktop app.
+```bash
+git clone https://github.com/kishore600/chatflow.git
+cd chatflow
+pnpm install
+pnpm build:extension
+```
+
+The extension is now in the `apps/extension/dist` folder. Keep the `chatflow` folder: Chrome loads the extension from it.
+
+### 2. Add it to Chrome
+
+1. Open `chrome://extensions` in Chrome.
+2. Turn on **Developer mode** (top-right switch).
+3. Click **Load unpacked** and choose the `chatflow/apps/extension/dist` folder (the one that contains `manifest.json`).
+4. Click the puzzle-piece icon in the toolbar and pin **ChatFlow**. A welcome page opens.
+
+### 3. Try it
+
+1. Open a conversation on [chatgpt.com](https://chatgpt.com), [claude.ai](https://claude.ai), [gemini.google.com](https://gemini.google.com) or [notebooklm.google.com](https://notebooklm.google.com). Tabs that were already open need a refresh first.
+2. Click the ChatFlow icon: the popup shows whether the page is recognised and lets you turn on Reading Lock.
+3. Select text in an answer to see **Ask about this**, or press Alt+Shift+N (Option+Shift+N on a Mac) for the question list.
+
+### Update to a newer version
+
+```bash
+cd chatflow
+git pull
+pnpm install
+pnpm build:extension
+```
+
+Then click the reload icon on ChatFlow's card in `chrome://extensions`, and refresh your chat tabs.
+
+### Desktop app (optional)
+
+The extension works on its own. The desktop app adds a floating panel, a menu bar/tray icon, global shortcuts and a bookmarks window.
+
+Run it from source (the first start downloads Electron, so it takes a minute):
+
+```bash
+pnpm build:desktop
+pnpm start:desktop
+```
+
+Or build an installer into `apps/desktop/release/`:
+
+```bash
+pnpm package:mac
+```
+
+```bash
+pnpm package:win
+```
+
+The builds aren't signed, so macOS (Gatekeeper) or Windows (SmartScreen) warns the first time you open one. [docs/INSTALL.md](docs/INSTALL.md) shows how to get past the warning.
+
+To connect the two: in the desktop app click **Pair extension** to get a 12-character code, then in Chrome click the ChatFlow icon, **Connect desktop**, and enter the code. The code works for 5 minutes. The app and the extension talk only over `127.0.0.1` on your computer.
+
+### Uninstall
+
+Remove ChatFlow at `chrome://extensions`; its bookmarks, history and settings are deleted with it. To remove the desktop app, see [docs/INSTALL.md](docs/INSTALL.md#uninstall).
+
+### If something doesn't work
+
+| You see | Do this |
+|---|---|
+| "Refresh to start ChatFlow" in the popup | Click **Refresh this page**. Tabs that were open when ChatFlow was installed or reloaded need a refresh. |
+| "Not on a supported site" | ChatFlow only runs on the four sites above, in Chrome. Claude's and ChatGPT's own desktop apps aren't supported. |
+| "Conversation layout not recognised" | The site changed its page. [Open an issue](https://github.com/kishore600/chatflow/issues) with the site name. |
+| `pnpm install` fails | Check `node -v` shows 22 or newer and `pnpm -v` works. |
+
+More in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+
+## Shortcuts
+
+On a Mac, Alt is the Option key.
 
 | Shortcut | Action |
 |---|---|
-| Alt/Option+Shift+L | Toggle Reading Lock |
-| Alt/Option+Shift+N | Show/hide navigator |
-| Alt/Option+Shift+J | Jump to latest |
-| Alt/Option+Shift+B | Bookmark current position |
-| Alt/Option+Shift+Up / Down | Previous / next question (in page, not while typing) |
-| Alt/Option+Shift+Space | Show/hide floating panel (desktop, global) |
+| Alt+Shift+L | Turn Reading Lock on or off |
+| Alt+Shift+N | Show or hide the question list |
+| Alt+Shift+J | Jump to the latest answer |
+| Alt+Shift+B | Bookmark where you are |
+| Alt+Shift+Up / Down | Previous / next question (in the page, not while typing) |
+| Alt+Shift+A | Ask about the paragraph you are reading |
+| Alt+Shift+Backspace | Back to your place after a follow-up |
+| Alt+Shift+Space | Show or hide the floating panel (desktop app, works anywhere) |
 
-Chrome shortcuts can be remapped at `chrome://extensions/shortcuts`; desktop shortcuts in the app's Settings.
+Change Chrome's shortcuts at `chrome://extensions/shortcuts`, and the desktop app's in its Settings.
+
+## Status
+
+Extension 0.2.0, desktop 0.1.0, pre-release.
+
+- ChatGPT, Claude and Gemini were checked on the live sites on 2026-12-06 (question list, jumping, Gemini's chat box). NotebookLM is tested only on stand-in pages. Sites change their pages often, so expect breakage now and then; see [docs/PLATFORM-COMPATIBILITY.md](docs/PLATFORM-COMPATIBILITY.md).
+- Tests: 572 unit, 10 scroll e2e, 26 extension e2e, 12 desktop e2e, 2 packaged smoke. See [docs/TESTING.md](docs/TESTING.md).
+- Desktop builds aren't Developer ID signed (macOS) or code signed (Windows). The Windows installer has been built but not yet run on Windows.
+- Auto-update isn't set up.
 
 ## Development
-
-Requires Node 22+ and pnpm.
 
 ```bash
 pnpm install
@@ -54,23 +135,24 @@ pnpm test:all         # typecheck, lint, unit, and all Playwright suites
 | `build`, `build:extension`, `build:desktop` | Bundle the apps |
 | `start:desktop` | Launch the desktop app (`electron .`) |
 | `package:extension` | Build and zip to `release/ChatFlow-extension-<v>.zip` |
+| `package:testers` | Build the tester kit (extension + install guide) to `release/` |
 | `package:mac` / `package:win` | Build and run electron-builder into `apps/desktop/release/` (unsigned unless signing env vars are set) |
 | `test` | Vitest unit and adapter-fixture tests |
 | `test:e2e` | Scroll engine in real Chromium |
-| `test:extension` | Builds, then extension e2e (all four site fixtures) |
+| `test:extension` | Builds, then extension e2e (all four site fixtures, Ask in place) |
 | `test:desktop-e2e` | Builds, then real Electron + real Chromium extension paired over the WebSocket |
 | (packaged smoke) | `npx playwright test -c tests/desktop-e2e packaged.spec.ts`: spawns the packaged binary and talks to its socket |
 | `test:all` | typecheck + lint + all of the above |
 | `typecheck`, `lint`, `format` | tsc, eslint, prettier |
 
-Test details and counts: [docs/TESTING.md](docs/TESTING.md). Release process: [docs/RELEASE.md](docs/RELEASE.md).
+Playwright suites need its browsers once: `npx playwright install chromium`. Test details: [docs/TESTING.md](docs/TESTING.md). Release process: [docs/RELEASE.md](docs/RELEASE.md).
 
 ## Repo layout
 
 ```
 apps/extension/              MV3 extension
   src/adapters/              chatgpt, claude, gemini, notebooklm (+ registry.ts)
-  src/content/               content script, Shadow-DOM navigator
+  src/content/               content script, Shadow-DOM navigator, Ask in place
   src/background/            service worker, desktop link, tab tracker, commands
   src/storage/               bookmarks, history, export/delete
   src/popup, options, onboarding/
@@ -84,11 +166,12 @@ packages/adapter-contracts/  PlatformAdapter interface
 packages/core/               scroll engine (Reading Lock / Follow Latest / Manual)
 packages/messaging/          protocol v1 and pairing helpers
 tests/                       adapter-fixtures, scroll-e2e, extension-e2e, desktop-e2e
-scripts/zip-extension.mjs    extension packaging
-release/                     extension zip
+scripts/                     extension zip, tester kit, store assets
 docs/                        see below
 SPEC.md                      original specification
 ```
+
+`release/` (zips) and `apps/desktop/release/` (installers) are created by the package scripts and aren't in git.
 
 ## Docs
 

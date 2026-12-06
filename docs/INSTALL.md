@@ -25,8 +25,8 @@ The Windows installer has been built but not yet run on Windows. Report problems
 
 ## 2. Chrome extension
 
-Option A: from the zip. Unzip `release/ChatFlow-extension-0.2.0.zip` to a folder you will keep (Chrome reads it from there).
-Option B: from source. Run `pnpm build:extension` and use `apps/extension/dist`.
+Option A: from source (anyone with the GitHub repo). Clone https://github.com/kishore600/chatflow, run `pnpm install` and `pnpm build:extension`, and use `apps/extension/dist`. Step by step: the Install section of the [README](../README.md#install).
+Option B: from a zip someone shared with you (made by `pnpm package:extension` or `pnpm package:testers`; zips aren't in git). Unzip it to a folder you will keep (Chrome reads it from there).
 
 Then:
 
