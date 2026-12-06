@@ -1,0 +1,46 @@
+<!-- Synthetic fixture: modeled on ChatGPT's conversation DOM. Not captured from the live site. -->
+<div id="root">
+  <header id="page-header"><span>Synthetic header</span></header>
+  <main>
+    <div id="scroller" class="overflow-y-auto">
+      <div id="thread">
+        <article data-testid="conversation-turn-1">
+          <div data-message-author-role="user" data-message-id="11111111-0000-0000-0000-000000000001">
+            <div class="whitespace-pre-wrap">   How do I   reverse a list
+              in Python? </div>
+          </div>
+        </article>
+        <article data-testid="conversation-turn-2">
+          <div data-message-author-role="assistant" data-message-id="11111111-0000-0000-0000-000000000002">
+            <div class="markdown prose">
+              <h2>Options</h2>
+              <p>Use slicing or <code>reverse()</code>.</p>
+              <ul>
+                <li>Slicing: <code>xs[::-1]</code><ul><li>returns a copy</li></ul></li>
+                <li><p>In place: <code>xs.reverse()</code></p></li>
+              </ul>
+              <blockquote><p>Note: reverse() returns None.</p></blockquote>
+              <pre><code>xs = [1, 2, 3]
+xs.reverse()</code></pre>
+              <table><tbody><tr><td><p>cell</p></td></tr></tbody></table>
+            </div>
+          </div>
+        </article>
+        <article data-testid="conversation-turn-3">
+          <div data-message-author-role="user" data-message-id="11111111-0000-0000-0000-000000000003">
+            <div class="whitespace-pre-wrap">Now explain this in a very long way so that the label has to be truncated because it is definitely longer than eighty characters in total.</div>
+          </div>
+        </article>
+        <article data-testid="conversation-turn-4">
+          <div data-message-author-role="assistant" data-message-id="11111111-0000-0000-0000-000000000004">
+            <div class="markdown prose"><p>Sure.</p></div>
+          </div>
+        </article>
+      </div>
+    </div>
+    <form>
+      <div id="prompt-textarea" class="ProseMirror" contenteditable="true"></div>
+      <button data-testid="send-button" type="button">Send</button>
+    </form>
+  </main>
+</div>

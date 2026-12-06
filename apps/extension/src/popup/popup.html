@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>ChatFlow</title>
+    <style>
+      :root {
+        --bg: #ffffff; --fg: #1d1d1f; --muted: #6e6e73; --line: #e5e5ea;
+        --accent: #2f6fed; --accent-fg: #ffffff; --warn: #b25000;
+        color-scheme: light dark;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root { --bg: #1c1c1e; --fg: #f5f5f7; --muted: #a1a1a6; --line: #38383a; --accent: #5b8cff; --warn: #ffb15c; }
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; width: 300px; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--fg); }
+      header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+      h1 { font-size: 14px; margin: 0; }
+      .status { font-size: 12px; color: var(--muted); }
+      .status.warn { color: var(--warn); }
+      main { padding: 12px 14px; display: grid; gap: 12px; }
+      .modes { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+      .modes button { border: 0; background: transparent; color: var(--fg); padding: 8px 4px; font: inherit; cursor: pointer; }
+      .modes button + button { border-left: 1px solid var(--line); }
+      .modes button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }
+      .row { display: flex; gap: 8px; }
+      .row button { flex: 1; padding: 7px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--fg); font: inherit; cursor: pointer; }
+      button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      button:disabled { opacity: 0.45; cursor: default; }
+      label { display: flex; gap: 8px; align-items: center; }
+      .hint { color: var(--muted); font-size: 12px; margin: 0; }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>ChatFlow</h1>
+      <span id="status" class="status">Checking…</span>
+    </header>
+    <main>
+      <p id="unsupported" class="hint" hidden>Open a ChatGPT conversation to use ChatFlow. No API keys or sign-in needed.</p>
+      <section id="controls" hidden>
+        <div class="modes" role="group" aria-label="Reading mode">
+          <button data-mode="lock" aria-pressed="false" title="Alt+Shift+L">Reading Lock</button>
+          <button data-mode="follow" aria-pressed="false">Follow Latest</button>
+          <button data-mode="manual" aria-pressed="false">Manual</button>
+        </div>
+        <div class="row" style="margin-top: 12px">
+          <button id="latest" title="Alt+Shift+J">Jump to latest</button>
+          <button id="navigator" title="Alt+Shift+N">Navigator</button>
+        </div>
+      </section>
+      <label><input type="checkbox" id="show-nav" /> Show in-page navigator by default</label>
+      <p class="hint">Everything stays on this device. ChatFlow never submits messages.</p>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

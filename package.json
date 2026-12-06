@@ -1,0 +1,28 @@
+{
+  "name": "chatflow",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "pnpm -r --filter ./apps/* build",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "test:e2e": "playwright test -c tests/scroll-e2e",
+    "test:extension": "pnpm build && playwright test -c tests/extension-e2e"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
+    "@types/chrome": "^0.3.9",
+    "@types/node": "^22.20.7",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.16.0",
+    "jsdom": "^31.0.1",
+    "prettier": "^3.10.2",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

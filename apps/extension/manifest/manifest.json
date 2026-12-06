@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+  "name": "ChatFlow",
+  "version": "0.1.0",
+  "description": "Keep your place in long AI conversations: reading lock, follow latest, and a question navigator.",
+  "minimum_chrome_version": "116",
+  "permissions": ["storage"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "ChatFlow",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://chatgpt.com/*", "https://chat.openai.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "commands": {
+    "toggle-reading-lock": {
+      "suggested_key": { "default": "Alt+Shift+L" },
+      "description": "Toggle Reading Lock"
+    },
+    "toggle-navigator": {
+      "suggested_key": { "default": "Alt+Shift+N" },
+      "description": "Show or hide the question navigator"
+    },
+    "jump-to-latest": {
+      "suggested_key": { "default": "Alt+Shift+J" },
+      "description": "Jump to the latest response"
+    }
+  }
+}

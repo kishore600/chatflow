@@ -1,0 +1,14 @@
+{
+  "name": "@chatflow/extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@chatflow/shared-types": "workspace:*",
+    "@chatflow/adapter-contracts": "workspace:*",
+    "@chatflow/core": "workspace:*"
+  }
+}

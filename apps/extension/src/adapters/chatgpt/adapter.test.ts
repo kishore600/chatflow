@@ -1,0 +1,321 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import normal from "../../../../../tests/adapter-fixtures/chatgpt/normal-conversation.html?raw";
+import noIds from "../../../../../tests/adapter-fixtures/chatgpt/no-message-ids.html?raw";
+import home from "../../../../../tests/adapter-fixtures/chatgpt/no-conversation.html?raw";
+import changed from "../../../../../tests/adapter-fixtures/chatgpt/changed-layout.html?raw";
+import { createChatGptAdapter } from "./index";
+
+const load = (html: string, path = "/c/abc-123", title = "") => {
+  document.body.innerHTML = html;
+  document.title = title;
+  window.history.pushState({}, "", path);
+};
+
+/** jsdom has no layout: stub what scroll/inset detection reads. */
+const stubScroller = (el: HTMLElement, scrollHeight = 2000, clientHeight = 500) => {
+  Object.defineProperty(el, "scrollHeight", { configurable: true, value: scrollHeight });
+  Object.defineProperty(el, "clientHeight", { configurable: true, value: clientHeight });
+  el.style.overflowY = "auto";
+};
+
+const rect = (top: number, bottom: number) =>
+  ({ top, bottom, height: bottom - top, left: 0, right: 0, width: 0, x: 0, y: top, toJSON() {} }) as DOMRect;
+
+beforeEach(() => {
+  document.body.innerHTML = "";
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("matches", () => {
+  const a = createChatGptAdapter();
+  it("accepts chatgpt hosts incl. legacy", () => {
+    expect(a.matches(new URL("https://chatgpt.com/c/x"))).toBe(true);
+    expect(a.matches(new URL("https://chat.openai.com/c/x"))).toBe(true);
+  });
+  it("rejects other hosts", () => {
+    expect(a.matches(new URL("https://claude.ai/chat/x"))).toBe(false);
+    expect(a.matches(new URL("https://chatgpt.com.evil.example/"))).toBe(false);
+  });
+});
+
+describe("detectConversation", () => {
+  it("ready with /c/ id and provider ids", () => {
+    load(normal, "/c/abc-123", "My chat");
+    const r = createChatGptAdapter().detectConversation();
+    expect(r).toMatchObject({ status: "ready", conversationKey: "abc-123", title: "My chat", issues: [] });
+  });
+  it("extracts id from GPT URLs", () => {
+    load(normal, "/g/g-abc-helper/c/zzz-9");
+    expect(createChatGptAdapter().detectConversation()).toMatchObject({ conversationKey: "zzz-9" });
+  });
+  it("degraded when ids are missing", () => {
+    load(noIds);
+    const r = createChatGptAdapter().detectConversation();
+    expect(r.status).toBe("degraded");
+    expect(r.issues).toContain("no data-message-id; using positional keys");
+  });
+  it("home page without messages is not-a-conversation", () => {
+    load(home, "/");
+    expect(createChatGptAdapter().detectConversation()).toMatchObject({
+      status: "unsupported",
+      reason: "not-a-conversation",
+    });
+  });
+  it("new chat with messages before URL update is degraded", () => {
+    load(normal, "/");
+    const r = createChatGptAdapter().detectConversation();
+    expect(r.status).toBe("degraded");
+    if (r.status !== "unsupported") expect(r.conversationKey).toBe("pending-new-chat");
+  });
+  it("turns without role markers means layout-changed", () => {
+    load(changed);
+    expect(createChatGptAdapter().detectConversation()).toMatchObject({
+      status: "unsupported",
+      reason: "layout-changed",
+    });
+  });
+  it("/c/ page with empty main is no-messages", () => {
+    load("<main></main>");
+    expect(createChatGptAdapter().detectConversation()).toMatchObject({ reason: "no-messages" });
+  });
+  it("no main at all on a /c/ URL is layout-changed", () => {
+    load("<div></div>");
+    expect(createChatGptAdapter().detectConversation()).toMatchObject({ reason: "layout-changed" });
+  });
+});
+
+describe("getMessages", () => {
+  it("returns order, roles, ids and labels", () => {
+    load(normal);
+    const msgs = createChatGptAdapter().getMessages();
+    expect(msgs.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant"]);
+    expect(msgs.map((m) => m.ordinal)).toEqual([0, 1, 2, 3]);
+    expect(msgs[0]).toMatchObject({
+      key: "11111111-0000-0000-0000-000000000001",
+      keyConfidence: "provider-id",
+      providerMessageId: "11111111-0000-0000-0000-000000000001",
+      label: "How do I reverse a list in Python?",
+    });
+    expect(msgs[1]?.label).toBeUndefined();
+    const long = msgs[2]?.label ?? "";
+    expect(long.length).toBeLessThanOrEqual(81);
+    expect(long.endsWith("…")).toBe(true);
+    expect(long).not.toMatch(/\s{2}|\n/);
+  });
+  it("derives keys without data-message-id", () => {
+    load(noIds);
+    const msgs = createChatGptAdapter().getMessages();
+    expect(msgs[0]).toMatchObject({ keyConfidence: "derived", role: "user", label: "First question" });
+    expect(msgs[1]).toMatchObject({ keyConfidence: "positional", key: "assistant-1" });
+    expect(new Set(msgs.map((m) => m.key)).size).toBe(3);
+    // stable across calls
+    expect(createChatGptAdapter().getMessages()).toEqual(msgs);
+  });
+  it("never returns duplicate keys (streaming re-render)", () => {
+    load(normal);
+    const dup = document
+      .querySelector('[data-message-id$="0004"]')!
+      .closest("article")!
+      .cloneNode(true);
+    document.querySelector("#thread")!.appendChild(dup);
+    const a = createChatGptAdapter();
+    const keys = a.getMessages().map((m) => m.key);
+    expect(keys).toHaveLength(4);
+    expect(new Set(keys).size).toBe(4);
+    expect(a.detectConversation().issues).toContain("duplicate message ids ignored");
+  });
+  it("ignores non user/assistant roles", () => {
+    load(normal);
+    document.querySelector("#thread")!.insertAdjacentHTML(
+      "beforeend",
+      '<div data-message-author-role="tool" data-message-id="t1">x</div>',
+    );
+    expect(createChatGptAdapter().getMessages()).toHaveLength(4);
+  });
+});
+
+describe("getMessageElement", () => {
+  it("finds by key, null when unknown", () => {
+    load(normal);
+    const a = createChatGptAdapter();
+    const el = a.getMessageElement("11111111-0000-0000-0000-000000000002");
+    expect(el?.getAttribute("data-message-author-role")).toBe("assistant");
+    expect(a.getMessageElement("nope")).toBeNull();
+  });
+  it("finds derived-key elements", () => {
+    load(noIds);
+    const a = createChatGptAdapter();
+    const k = a.getMessages()[2]!.key;
+    expect(a.getMessageElement(k)?.textContent).toContain("Second question");
+  });
+});
+
+describe("getReadingBlocks", () => {
+  it("returns outermost blocks only, in document order", () => {
+    load(normal);
+    const a = createChatGptAdapter();
+    const el = a.getMessageElement("11111111-0000-0000-0000-000000000002")!;
+    const blocks = a.getReadingBlocks(el);
+    expect(blocks.map((b) => b.tagName)).toEqual(["H2", "P", "LI", "LI", "BLOCKQUOTE", "PRE", "TABLE"]);
+    for (const b of blocks) for (const o of blocks) if (b !== o) expect(o.contains(b)).toBe(false);
+  });
+  it("returns [] when there is nothing readable", () => {
+    load(normal);
+    const a = createChatGptAdapter();
+    expect(a.getReadingBlocks(document.createElement("div"))).toEqual([]);
+  });
+});
+
+describe("composer and streaming", () => {
+  it("finds the composer", () => {
+    load(normal);
+    expect(createChatGptAdapter().getComposer()?.id).toBe("prompt-textarea");
+  });
+  it("falls back to textarea", () => {
+    load(noIds);
+    expect(createChatGptAdapter().getComposer()?.tagName).toBe("TEXTAREA");
+  });
+  it("null with no composer", () => {
+    load("<main></main>");
+    expect(createChatGptAdapter().getComposer()).toBeNull();
+  });
+  it("idle / streaming / unknown", () => {
+    load(normal);
+    const a = createChatGptAdapter();
+    expect(a.getStreamingState()).toBe("idle");
+    const send = document.querySelector('[data-testid="send-button"]')!;
+    send.setAttribute("data-testid", "stop-button");
+    expect(a.getStreamingState()).toBe("streaming");
+    send.remove();
+    expect(a.getStreamingState()).toBe("unknown");
+    document.querySelector(".markdown")!.classList.add("result-streaming");
+    expect(a.getStreamingState()).toBe("streaming");
+  });
+});
+
+describe("scroll container and top inset", () => {
+  it("finds the nearest scrollable ancestor and caches it", () => {
+    load(normal);
+    const scroller = document.querySelector<HTMLElement>("#scroller")!;
+    stubScroller(scroller);
+    const a = createChatGptAdapter();
+    expect(a.getScrollContainer()).toBe(scroller);
+    expect(a.getScrollContainer()).toBe(scroller);
+  });
+  it("falls back to document.scrollingElement", () => {
+    load(normal);
+    const a = createChatGptAdapter();
+    expect(a.getScrollContainer()).toBe(document.scrollingElement ?? document.documentElement);
+  });
+  it("revalidates when the cached container is detached", () => {
+    load(normal);
+    const a = createChatGptAdapter();
+    const s1 = document.querySelector<HTMLElement>("#scroller")!;
+    stubScroller(s1);
+    expect(a.getScrollContainer()).toBe(s1);
+    // re-render: new scroller replaces old one
+    const s2 = s1.cloneNode(true) as HTMLElement;
+    s1.replaceWith(s2);
+    stubScroller(s2);
+    expect(a.getScrollContainer()).toBe(s2);
+  });
+  it("skips non-overflowing ancestors", () => {
+    load(normal);
+    const outer = document.querySelector<HTMLElement>("main")!;
+    stubScroller(outer);
+    const inner = document.querySelector<HTMLElement>("#scroller")!;
+    inner.style.overflowY = "auto"; // overflow style but nothing to scroll
+    expect(createChatGptAdapter().getScrollContainer()).toBe(outer);
+  });
+  it("top inset from sticky header, 0 otherwise", () => {
+    load(normal);
+    const a = createChatGptAdapter();
+    const scroller = document.querySelector<HTMLElement>("#scroller")!;
+    stubScroller(scroller);
+    const header = document.querySelector<HTMLElement>("#page-header")!;
+    expect(a.getTopInset()).toBe(0); // static position
+    header.style.position = "sticky";
+    scroller.getBoundingClientRect = () => rect(0, 500);
+    header.getBoundingClientRect = () => rect(0, 56);
+    expect(a.getTopInset()).toBe(56);
+    header.getBoundingClientRect = () => rect(-200, -150); // scrolled away
+    expect(a.getTopInset()).toBe(0);
+  });
+});
+
+describe("health", () => {
+  it("ready for a full page", () => {
+    load(normal);
+    stubScroller(document.querySelector<HTMLElement>("#scroller")!);
+    expect(createChatGptAdapter().health()).toEqual({
+      adapterId: "chatgpt",
+      adapterVersion: createChatGptAdapter().version,
+      status: "ready",
+      issues: [],
+    });
+  });
+  it("degraded with diagnostics-safe issues, no text", () => {
+    load(noIds);
+    const h = createChatGptAdapter().health();
+    expect(h.status).toBe("degraded");
+    expect(h.issues).toContain("no data-message-id; using positional keys");
+    expect(h.issues.join(" ")).not.toMatch(/question|answer/i);
+  });
+  it("unsupported on home", () => {
+    load(home, "/");
+    expect(createChatGptAdapter().health().status).toBe("unsupported");
+  });
+});
+
+describe("observeChanges", () => {
+  const flush = async () => {
+    await Promise.resolve(); // MutationObserver microtask
+    await Promise.resolve();
+  };
+  it("fires once per burst and again for a later burst", async () => {
+    vi.useFakeTimers();
+    load(normal);
+    const cb = vi.fn();
+    const dispose = createChatGptAdapter().observeChanges(cb);
+    const thread = document.querySelector("#thread")!;
+    for (let i = 0; i < 5; i++) thread.appendChild(document.createElement("div"));
+    await flush();
+    thread.firstElementChild!.textContent = "changed";
+    await flush();
+    expect(cb).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(150);
+    expect(cb).toHaveBeenCalledTimes(1);
+    thread.appendChild(document.createElement("div"));
+    await flush();
+    vi.advanceTimersByTime(150);
+    expect(cb).toHaveBeenCalledTimes(2);
+    dispose();
+  });
+  it("is scoped to main, ignoring mutations outside", async () => {
+    vi.useFakeTimers();
+    load(normal);
+    const cb = vi.fn();
+    const dispose = createChatGptAdapter().observeChanges(cb);
+    document.body.appendChild(document.createElement("div"));
+    await flush();
+    vi.advanceTimersByTime(300);
+    expect(cb).not.toHaveBeenCalled();
+    dispose();
+  });
+  it("disposer disconnects and cancels pending callback", async () => {
+    vi.useFakeTimers();
+    load(normal);
+    const cb = vi.fn();
+    const dispose = createChatGptAdapter().observeChanges(cb);
+    document.querySelector("#thread")!.appendChild(document.createElement("div"));
+    await flush();
+    dispose();
+    vi.advanceTimersByTime(300);
+    document.querySelector("#thread")!.appendChild(document.createElement("div"));
+    await flush();
+    vi.advanceTimersByTime(300);
+    expect(cb).not.toHaveBeenCalled();
+  });
+});
