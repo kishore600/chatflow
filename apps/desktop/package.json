@@ -3,6 +3,7 @@
   "productName": "ChatFlow",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "ChatFlow desktop companion",
   "type": "module",
   "main": "dist/main/main.js",
@@ -35,5 +36,5 @@
   "author": {
     "name": "ChatFlow"
   },
-  "homepage": "https://github.com/chatflow-app/chatflow"
+  "homepage": "https://github.com/kishore600/chatflow"
 }

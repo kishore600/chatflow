@@ -1,6 +1,7 @@
 {
   "name": "chatflow",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "build": "pnpm build:extension && pnpm build:desktop",

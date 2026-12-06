@@ -93,3 +93,7 @@ SPEC.md                      original specification
 ## Docs
 
 [INSTALL](docs/INSTALL.md) · [TROUBLESHOOTING](docs/TROUBLESHOOTING.md) · [RELEASE](docs/RELEASE.md) · [CHANGELOG](docs/CHANGELOG.md) · [PRIVACY](docs/PRIVACY.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [TESTING](docs/TESTING.md) · [PLATFORM-COMPATIBILITY](docs/PLATFORM-COMPATIBILITY.md) · [IMPLEMENTATION](docs/IMPLEMENTATION.md) · [PRD](docs/PRD.md) · [UI-UX](docs/UI-UX.md)
+
+## License
+
+[MIT](LICENSE) © 2026 Kishore
