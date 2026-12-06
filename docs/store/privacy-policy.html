@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChatFlow Privacy Policy</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { max-width: 46rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  h1 { font-size: 1.9rem; margin-bottom: .25rem; }
+  h2 { font-size: 1.2rem; margin-top: 2rem; }
+  .meta { color: GrayText; margin-top: 0; }
+  table { border-collapse: collapse; width: 100%; font-size: .95rem; }
+  th, td { text-align: left; vertical-align: top; padding: .45rem .6rem; border-bottom: 1px solid color-mix(in srgb, CanvasText 15%, transparent); }
+  code { font-size: .9em; }
+</style>
+</head>
+<body>
+<!-- Before publishing: replace every [bracketed] placeholder below. -->
+<h1>ChatFlow Privacy Policy</h1>
+<p class="meta">Effective 6 December 2026 · Applies to the ChatFlow Chrome extension (version 0.1.0 and later) and the optional ChatFlow desktop app.</p>
+
+<p>ChatFlow helps you keep your place in long AI chat conversations. It works by remembering <em>where</em> things are on the page, not <em>what</em> was said. This policy explains what ChatFlow handles, where it is kept, and what never leaves your computer.</p>
+
+<h2>The short version</h2>
+<ul>
+  <li><strong>Your conversations stay on your computer.</strong> ChatFlow does not send chat text to us or to anyone else.</li>
+  <li><strong>We collect nothing.</strong> No analytics, no tracking, no accounts, no servers of ours.</li>
+  <li><strong>No passwords, cookies or API keys.</strong> ChatFlow never asks for, reads or stores them.</li>
+  <li><strong>It runs only on supported AI sites:</strong> <code>chatgpt.com</code>, <code>chat.openai.com</code>, <code>claude.ai</code>, <code>gemini.google.com</code> and <code>notebooklm.google.com</code>.</li>
+  <li><strong>It never sends a message for you.</strong> ChatFlow never presses Send. When you use <em>Ask in place</em>, it puts a quote of the passage you chose into the chat box for you to finish and send yourself.</li>
+  <li><strong>You can export or delete everything</strong> from the extension's options page at any time.</li>
+</ul>
+
+<h2>What ChatFlow handles on supported sites</h2>
+<p>While a conversation is open, the extension reads the page to find where each question and answer is, so it can show a question list and keep your reading position. This happens inside your browser. The following is kept <strong>in memory only</strong> while the tab is open and is not saved:</p>
+<ul>
+  <li>the first words of each of your questions (up to 160 characters), shown as labels in the question list;</li>
+  <li>message identifiers and positions on the page;</li>
+  <li>the passage you select or ask about with <em>Ask in place</em>. It is used once, to fill the chat box with a quote (or, if the chat box can't be filled, copied to your clipboard so you can paste it), and is not saved.</li>
+</ul>
+
+<h2>What is saved on your computer</h2>
+<p>Saved in Chrome's local extension storage on your device, never uploaded:</p>
+<table>
+  <tr><th>Item</th><th>What it contains</th></tr>
+  <tr><td>Settings</td><td>Reading mode, theme, shortcuts and privacy preferences.</td></tr>
+  <tr><td>Bookmarks you create</td><td>The site, conversation link and title, a message identifier, a short excerpt (about 120 characters), your own note, and position details. Created only when you choose to bookmark.</td></tr>
+  <tr><td>Reading history</td><td>For the last 500 conversations: site, conversation link, title if the page shows one, question and message counts, and when you first and last opened it. No message text. You can turn this off in options.</td></tr>
+  <tr><td>Reading anchors</td><td>A message identifier, a position, and a short truncated hash used to find your place again. Raw text is not kept.</td></tr>
+  <tr><td>Follow-up links (Ask in place)</td><td>For up to 200 conversations: which of your questions was asked about which answer and paragraph. Message identifiers, a paragraph number and a short truncated hash only; no text.</td></tr>
+  <tr><td>Desktop pairing (optional)</td><td>A device key stored as a non-extractable key in the browser, plus the paired app's name and pairing date.</td></tr>
+</table>
+
+<h2>The optional desktop app</h2>
+<p>If you install the ChatFlow desktop app and pair it with the extension, the two talk over a connection that exists only on your own computer (<code>127.0.0.1</code>). Nothing goes over the internet. The extension can send the desktop app the status of the active chat tab, question labels and your bookmark list when the desktop app asks to show them. The desktop app keeps question labels and bookmarks in memory while its windows are open and does not store your bookmarks. Conversation titles are included in the status only if you turn that on; the question list you open in the desktop app shows the title of the conversation it lists. Pairing requires a one-time code you enter yourself, and you can unpair at any time.</p>
+
+<h2>What ChatFlow never collects</h2>
+<ul>
+  <li>Passwords, login tokens, session cookies or API keys.</li>
+  <li>Full conversation text or AI answers.</li>
+  <li>Screenshots, screen recordings or keystrokes.</li>
+  <li>Content from any website other than the supported AI sites.</li>
+  <li>Browsing history outside the supported sites.</li>
+  <li>Usage analytics of any kind.</li>
+</ul>
+
+<h2>Sharing and selling</h2>
+<p>We do not receive your data, so we do not sell, share, rent or transfer it to anyone. ChatFlow does not use your data for advertising, credit decisions or any purpose other than its navigation features.</p>
+
+<h2>Chrome permissions</h2>
+<ul>
+  <li><code>storage</code>: saves your settings, bookmarks, reading history and follow-up links on your device.</li>
+  <li><code>alarms</code>: a once-a-minute timer that reconnects to the desktop app if you paired one.</li>
+  <li>Access to the five supported AI sites, so the question list and reading lock can run on those pages. ChatFlow has no access to any other site.</li>
+</ul>
+
+<h2>Your choices</h2>
+<ul>
+  <li><strong>Export:</strong> download all of ChatFlow's saved data as a file from the options page.</li>
+  <li><strong>Delete:</strong> delete all saved data from the options page, or remove the extension, which deletes its storage.</li>
+  <li><strong>Reading history:</strong> turn it off in options.</li>
+</ul>
+
+<h2>Children</h2>
+<p>ChatFlow is not directed at children and collects no personal information from anyone.</p>
+
+<h2>Changes</h2>
+<p>If a future version adds a feature that sends any data off your computer, it will be off by default, explain exactly what is sent before you turn it on, and this policy will be updated first. The effective date above shows the latest version.</p>
+
+<h2>Contact</h2>
+<p>Questions about this policy: [contact email]. Published by [publisher name].</p>
+</body>
+</html>

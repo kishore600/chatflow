@@ -37,6 +37,13 @@ export interface ScrollEngineApi {
   /** Scroll so the message sits at the preferred position. Never submits anything. */
   scrollToMessage(messageKey: string, position: PositionPreference): boolean;
   jumpToLatest(): boolean;
+  /**
+   * Scroll so a previously captured anchor sits where it was ("Back to your place"), then be in
+   * `mode` (default: the current one). Returns false, changing nothing, when its message is not on
+   * the page. In lock the restored anchor becomes the lock anchor; in follow, following is paused
+   * (no jump to the latest first).
+   */
+  restoreAnchor(anchor: ReadingAnchor, mode?: ReadingMode): boolean;
   /** Re-evaluate after the adapter reports a content change. Safe to call often. */
   notifyContentChanged(): void;
   destroy(): void;

@@ -3,6 +3,8 @@ import normal from "../../../../../tests/adapter-fixtures/chatgpt/normal-convers
 import noIds from "../../../../../tests/adapter-fixtures/chatgpt/no-message-ids.html?raw";
 import home from "../../../../../tests/adapter-fixtures/chatgpt/no-conversation.html?raw";
 import changed from "../../../../../tests/adapter-fixtures/chatgpt/changed-layout.html?raw";
+import octane from "../../../../../tests/adapter-fixtures/chatgpt/octane-conversation.html?raw";
+import appShell from "../../../../../tests/adapter-fixtures/chatgpt/app-shell-conversation.html?raw";
 import { createChatGptAdapter } from "./index";
 
 const load = (html: string, path = "/c/abc-123", title = "") => {
@@ -357,5 +359,145 @@ describe("observeChanges", () => {
     await flush();
     vi.advanceTimersByTime(300);
     expect(cb).not.toHaveBeenCalled();
+  });
+});
+
+// The newer ChatGPT web app (structure recorded from chatgpt.com on 2026-12-06).
+describe("octane layout", () => {
+  const CONV = "6b1564ec-da88-83ea-8ad6-4d415d4c688e";
+  it("is ready at /uc/<id> with uuid element ids", () => {
+    load(octane, `/uc/${CONV}`, "Sky colors");
+    const a = createChatGptAdapter();
+    expect(a.detectConversation()).toMatchObject({ status: "ready", conversationKey: CONV, issues: [] });
+    const msgs = a.getMessages();
+    expect(msgs.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant"]);
+    expect(msgs.every((m) => m.keyConfidence === "provider-id")).toBe(true);
+    expect(msgs[0]!.key).toBe("2e09f785-fc42-487b-ac49-3adbdfdc7da6");
+  });
+  it("also works at /c/<id>, and takes the id from the page when the URL has none", () => {
+    load(octane, "/c/abc-123");
+    expect(createChatGptAdapter().detectConversation()).toMatchObject({ status: "ready", conversationKey: "abc-123" });
+    load(octane, "/");
+    expect(createChatGptAdapter().detectConversation()).toMatchObject({ status: "ready", conversationKey: CONV });
+  });
+  it("labels user messages with their own words only (no 'You said:' or button text)", () => {
+    load(octane, `/uc/${CONV}`);
+    const labels = createChatGptAdapter().getMessages().filter((m) => m.role === "user").map((m) => m.label);
+    expect(labels).toEqual(["Name three primary colors, as a bulleted list.", "Write three short paragraphs about why the sky is blue."]);
+  });
+  it("reads blocks from the assistant markdown", () => {
+    load(octane, `/uc/${CONV}`);
+    const a = createChatGptAdapter();
+    const el = a.getMessageElement("ec08eb66-49cd-40f4-bb7b-85e0fe2cda21")!;
+    const blocks = a.getReadingBlocks(el);
+    expect(blocks).toHaveLength(3);
+    expect(blocks.every((b) => b.tagName === "P")).toBe(true);
+    expect(blocks[0]!.closest("[data-message-actions]")).toBeNull();
+  });
+  it("streaming: from the streaming message marker or the submit button's stop label", () => {
+    load(octane, `/uc/${CONV}`);
+    const a = createChatGptAdapter();
+    expect(a.getStreamingState()).toBe("idle");
+    const btn = document.querySelector<HTMLElement>("[data-composer-submit]")!;
+    btn.setAttribute("aria-label", "Stop generating");
+    expect(a.getStreamingState()).toBe("streaming");
+    btn.setAttribute("aria-label", "Send message");
+    document.querySelectorAll("li[data-message-role]")[3]!.setAttribute("data-message-streaming", "");
+    expect(a.getStreamingState()).toBe("streaming");
+  });
+  it("uses the document scroller, the fixed composer and the fixed header without degrading", () => {
+    load(octane, `/uc/${CONV}`);
+    const a = createChatGptAdapter();
+    expect(a.getComposer()?.id).toBe("mobile-composer-prompt");
+    expect(a.getScrollContainer()).toBe(document.scrollingElement ?? document.documentElement);
+    const footer = document.querySelector<HTMLElement>("footer[data-ds-composer]")!;
+    footer.getBoundingClientRect = () => rect(window.innerHeight - 88, window.innerHeight);
+    expect(a.getBottomInset()).toBe(88);
+    const top = document.querySelector<HTMLElement>("[data-ds-top-chrome]")!;
+    top.getBoundingClientRect = () => rect(0, 60);
+    expect(a.getTopInset()).toBe(60);
+    expect(a.health()).toMatchObject({ status: "ready", issues: [] });
+  });
+});
+
+// The signed-in ChatGPT web app (structure recorded from chatgpt.com on 2026-12-06).
+describe("app-shell layout", () => {
+  const CONV = "6b12fd8e-7cdc-83ec-af83-1c6b03c31454";
+  const realRects = Element.prototype.getClientRects;
+  /** jsdom has no layout: treat everything outside a [hidden] subtree as rendered. */
+  const withLayout = () => {
+    Element.prototype.getClientRects = function (this: Element) {
+      return (this.closest("[hidden]") ? [] : [rect(0, 10)]) as unknown as DOMRectList;
+    };
+  };
+  afterEach(() => {
+    Element.prototype.getClientRects = realRects;
+  });
+
+  it("reads the visible chat, not the hidden copy of the previous one", () => {
+    withLayout();
+    load(appShell, `/c/${CONV}`, "Garden plans");
+    const a = createChatGptAdapter();
+    expect(a.detectConversation()).toMatchObject({ status: "ready", conversationKey: CONV, issues: [] });
+    const msgs = a.getMessages();
+    expect(msgs.map((m) => `${m.role}:${m.key}`)).toEqual([
+      "user:44af46fa-8158-4177-8da6-689040413fa8",
+      "assistant:c8376821-2d88-408b-a517-b724cef71f0e",
+      "user:5b5b5b5b-1111-4222-8333-444444444444",
+      "assistant:6c6c6c6c-1111-4222-8333-555555555555",
+    ]);
+    expect(JSON.stringify(msgs)).not.toContain("HIDDEN-CHAT");
+    expect(msgs.every((m) => m.keyConfidence === "provider-id")).toBe(true);
+  });
+  it("labels questions with the bubble text only, and skips in-between steps", () => {
+    withLayout();
+    load(appShell, `/c/${CONV}`);
+    const a = createChatGptAdapter();
+    const msgs = a.getMessages();
+    expect(msgs.filter((m) => m.role === "user").map((m) => m.label)).toEqual([
+      "How do I plan a small vegetable garden?",
+      "Which vegetables are easiest for beginners?",
+    ]);
+    // The intermediate response body is not a message.
+    expect(msgs.some((m) => m.key.startsWith("0d0d0d0d"))).toBe(false);
+  });
+  it("reads blocks from the answer, and uses the inner scroller, composer and header", () => {
+    withLayout();
+    load(appShell, `/c/${CONV}`);
+    const a = createChatGptAdapter();
+    const blocks = a.getReadingBlocks(a.getMessageElement("c8376821-2d88-408b-a517-b724cef71f0e")!);
+    expect(blocks.map((b) => b.tagName)).toEqual(["H2", "LI", "LI", "P"]);
+    const visibleScroller = document.querySelectorAll<HTMLElement>(".thread-scroll-container")[1]!;
+    stubScroller(visibleScroller);
+    expect(a.getScrollContainer()).toBe(visibleScroller);
+    const composer = a.getComposer()!;
+    expect(composer.closest("[hidden]")).toBeNull();
+    expect(composer.getAttribute("contenteditable")).toBe("true");
+    expect(a.health()).toMatchObject({ status: "ready", issues: [] });
+  });
+  it("streaming follows the newest turn's state in the visible chat", () => {
+    withLayout();
+    load(appShell, `/c/${CONV}`);
+    const a = createChatGptAdapter();
+    expect(a.getStreamingState()).toBe("idle");
+    const states = document.querySelectorAll("main")[1]!.querySelectorAll("[data-talvt-turn-state]");
+    states[states.length - 1]!.setAttribute("data-talvt-turn-state", "streaming");
+    expect(a.getStreamingState()).toBe("streaming");
+  });
+  it("switches to the newly visible chat even when the watched one never mutates", async () => {
+    vi.useFakeTimers();
+    withLayout();
+    load(appShell, `/c/${CONV}`);
+    const a = createChatGptAdapter();
+    const cb = vi.fn();
+    const stop = a.observeChanges(cb);
+    // The app swaps which copy is visible by toggling the wrappers' hidden attribute.
+    const wrappers = document.querySelectorAll<HTMLElement>("#root > div");
+    wrappers[0]!.hidden = false;
+    wrappers[1]!.hidden = true;
+    vi.advanceTimersByTime(1200);
+    expect(cb).toHaveBeenCalled();
+    expect(a.getMessages()[0]!.key).toBe("99999999-0000-4000-8000-000000000001");
+    stop();
   });
 });

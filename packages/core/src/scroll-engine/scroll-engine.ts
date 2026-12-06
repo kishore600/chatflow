@@ -189,6 +189,45 @@ export class ScrollEngine implements ScrollEngineApi {
     return true;
   }
 
+  restoreAnchor(anchor: ReadingAnchor, mode: ReadingMode = this.mode): boolean {
+    if (this.destroyed) return false;
+    const container = this.ensureContainer();
+    const ctx = this.anchorContext();
+    if (!container || !ctx) return false;
+    const resolved = resolveAnchor(anchor, { ...ctx, preferMessageKey: undefined });
+    if (!resolved || resolved.messageKey !== anchor.messageKey) return false;
+    if (mode !== this.mode) {
+      // Switch without the mode's own move: setMode("follow") would jump to the latest first.
+      this.followPaused = false;
+      this.mode = mode;
+      this.cancelFrame();
+      this.emit({ type: "mode-changed", mode });
+    }
+    const viewport = getViewportRect(container);
+    // Block re-rendered beyond recognition: put the message start at the reading line instead.
+    const desired =
+      resolved.kind === "message" && anchor.blockIndex !== undefined
+        ? Math.max(0, this.adapter.getTopInset()) + this.readingLineOffsetFor(viewport)
+        : anchor.viewportOffset;
+    this.setScrollTop(container.scrollTop + (resolved.element.getBoundingClientRect().top - viewport.top - desired));
+    this.navigatedKey = null;
+    if (this.mode === "lock") {
+      const after = getViewportRect(container);
+      this.anchorLostReported = false;
+      this.state = {
+        anchor: { ...anchor, blockIndex: resolved.blockIndex ?? anchor.blockIndex, viewportOffset: desired },
+        element: resolved.element,
+        messageElement: resolved.messageElement,
+        messageOrdinal: anchor.messageOrdinal,
+        messageOffset: resolved.messageElement.getBoundingClientRect().top - after.top,
+      };
+    } else if (this.mode === "follow") {
+      this.pauseFollow("navigation");
+    }
+    this.refreshObservedElements();
+    return true;
+  }
+
   notifyContentChanged(): void {
     if (this.destroyed) return;
     const current = this.adapter.getScrollContainer();

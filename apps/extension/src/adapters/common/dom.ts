@@ -1,10 +1,10 @@
 /**
  * DOM helpers shared by the Gemini and NotebookLM adapters. Provider-agnostic:
  * no selectors for a specific site live here, callers pass them in.
- * (The ChatGPT/Claude adapters keep their own copies and are not touched.)
+ * (The ChatGPT/Claude adapters keep their own copies; all four share ./label.)
  */
 
-export const LABEL_MAX = 80;
+export { LABEL_MAX } from "./label";
 export const COALESCE_MS = 100;
 /** How often observeScoped re-checks that its root is still the current one. */
 export const RESCOPE_MS = 1000;
@@ -26,12 +26,8 @@ export function collapse(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-/** First ~80 chars on a single line, ellipsis when cut. Undefined when empty. */
-export function makeLabel(text: string): string | undefined {
-  const t = collapse(text);
-  if (!t) return undefined;
-  return t.length > LABEL_MAX ? `${t.slice(0, LABEL_MAX).trimEnd()}…` : t;
-}
+/** One-line question label (see ./label). */
+export { makeLabel } from "./label";
 
 /** Text of `el` with every descendant matching `exclude` removed (visually hidden prefixes, citation buttons). */
 export function textWithout(el: Element, exclude: string): string {
@@ -39,6 +35,35 @@ export function textWithout(el: Element, exclude: string): string {
   const clone = el.cloneNode(true) as Element;
   for (const x of Array.from(clone.querySelectorAll(exclude))) x.remove();
   return clone.textContent ?? "";
+}
+
+const LINE_BLOCKS = new Set(["P", "DIV", "LI", "PRE", "BLOCKQUOTE", "H1", "H2", "H3", "H4", "H5", "H6"]);
+
+/**
+ * Like textWithout, but each block element (one per line in many chat boxes' rendering of the
+ * user's message) and each <br> starts a new line, so "> quote" stays apart from the words after it.
+ */
+export function linesWithout(el: Element, exclude: string): string {
+  let out = "";
+  const walk = (n: Node): void => {
+    if (n.nodeType === 3) {
+      out += n.nodeValue ?? "";
+      return;
+    }
+    if (n.nodeType !== 1) return;
+    const e = n as Element;
+    if (e.matches(exclude)) return;
+    if (e.tagName === "BR") {
+      out += "\n";
+      return;
+    }
+    const block = LINE_BLOCKS.has(e.tagName);
+    if (block && out !== "" && !out.endsWith("\n")) out += "\n";
+    for (const c of Array.from(e.childNodes)) walk(c);
+    if (block && out !== "" && !out.endsWith("\n")) out += "\n";
+  };
+  for (const c of Array.from(el.childNodes)) walk(c);
+  return out;
 }
 
 /** First element matching any selector in order (fallback chain). */
@@ -183,11 +208,14 @@ export function observeScoped(
   callback: () => void,
   coalesceMs: number = COALESCE_MS,
   rescopeMs: number = RESCOPE_MS,
+  /** Attribute changes that also count (e.g. a turn getting its real id). */
+  attributeFilter?: string[],
 ): () => void {
   let disposed = false;
   let timer: ReturnType<typeof win.setTimeout> | undefined;
   let root: Node = getRoot();
   const opts: MutationObserverInit = { childList: true, subtree: true, characterData: true };
+  if (attributeFilter?.length) Object.assign(opts, { attributes: true, attributeFilter });
 
   const schedule = (): void => {
     if (timer !== undefined) return;

@@ -524,6 +524,73 @@ describe("ScrollEngine", () => {
     });
   });
 
+  describe("restoreAnchor (Back to your place)", () => {
+    /** Lock at 550 (m2 block 2 at the reading line), then leave that place in manual mode. */
+    function placeThenLeave() {
+      ctx = setup();
+      ctx.h.layout.container.scrollTop = 550;
+      ctx.h.settle();
+      ctx.engine.setMode("lock");
+      const place = ctx.engine.getAnchor()!;
+      ctx.engine.setMode("manual");
+      ctx.h.layout.container.scrollTop = 1500;
+      ctx.h.settle();
+      ctx.events.length = 0;
+      return { ...ctx, place };
+    }
+
+    it("scrolls back to the captured place and, in lock, holds it there", () => {
+      const { h, engine, place, types, anchorEl } = placeThenLeave();
+      expect(engine.restoreAnchor(place, "lock")).toBe(true);
+      expect(h.layout.scrollTop).toBe(550);
+      expect(engine.getMode()).toBe("lock");
+      expect(engine.getAnchor()).toMatchObject({ messageKey: "m2", blockIndex: 2, viewportOffset: 40 });
+      expect(types()).toEqual(["mode-changed"]);
+      h.settle();
+      // Content arriving above is corrected for, like any lock anchor.
+      const before = h.layout.offsetOf(anchorEl()!);
+      h.layout.insertBlock("m0", 0, { h: 100 });
+      engine.notifyContentChanged();
+      h.settle();
+      expect(h.layout.offsetOf(anchorEl()!)).toBe(before);
+      expect(h.layout.scrollTop).toBe(650);
+    });
+
+    it("returns to follow paused, without jumping to the latest first", () => {
+      const { h, engine, place, types } = placeThenLeave();
+      const writes = h.layout.scrollWrites;
+      expect(engine.restoreAnchor(place, "follow")).toBe(true);
+      expect(h.layout.scrollTop).toBe(550);
+      expect(h.layout.scrollWrites - writes).toBe(1);
+      expect(engine.getMode()).toBe("follow");
+      expect(engine.isFollowPaused()).toBe(true);
+      expect(types()).toEqual(["mode-changed", "follow-paused"]);
+    });
+
+    it("keeps the current mode when none is given", () => {
+      const { h, engine, place } = placeThenLeave();
+      expect(engine.restoreAnchor(place)).toBe(true);
+      expect(h.layout.scrollTop).toBe(550);
+      expect(engine.getMode()).toBe("manual");
+    });
+
+    it("changes nothing when the message is not on the page", () => {
+      const { h, engine, place, events } = placeThenLeave();
+      expect(engine.restoreAnchor({ ...place, messageKey: "gone" }, "lock")).toBe(false);
+      expect(h.layout.scrollTop).toBe(1500);
+      expect(engine.getMode()).toBe("manual");
+      expect(events).toEqual([]);
+    });
+
+    it("lands the message at the reading line when the block can't be re-found", () => {
+      const { h, engine, place } = placeThenLeave();
+      for (const b of h.layout.blocks("m2")) b.textContent = "rewritten";
+      expect(engine.restoreAnchor({ ...place, blockIndex: 9 })).toBe(true);
+      // m2 top (480) at the reading line (87 below the viewport top).
+      expect(h.layout.scrollTop).toBe(480 - 87);
+    });
+  });
+
   describe("lifecycle", () => {
     it("destroy() removes every listener, observer and pending frame", () => {
       const addSpy = vi.spyOn(window, "addEventListener");

@@ -7,3 +7,19 @@ export const PLATFORM_ORIGINS: Record<PlatformId, string> = {
   gemini: "https://gemini.google.com",
   notebooklm: "https://notebooklm.google.com",
 };
+
+/** Origins the content script runs on (the manifest's content_scripts matches). */
+const CONTENT_SCRIPT_ORIGINS: readonly string[] = [
+  ...Object.values(PLATFORM_ORIGINS),
+  "https://chat.openai.com",
+];
+
+/** True for a page ChatFlow's content script is meant to run on. */
+export function isSupportedPageUrl(url: string | undefined): boolean {
+  if (!url) return false;
+  try {
+    return CONTENT_SCRIPT_ORIGINS.includes(new URL(url).origin);
+  } catch {
+    return false;
+  }
+}

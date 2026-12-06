@@ -7,6 +7,7 @@ import { excerpt } from "./keys";
 import { saveSettings, loadSettings } from "../shared/settings";
 import { clearPendingJump, getPendingJump, setPendingJump } from "./pending-jump";
 import { createLinkStore, memoryKeyStore } from "./desktop-link";
+import { saveFollowUps } from "./follow-ups";
 import { importHmacKey } from "@chatflow/messaging";
 
 const base = { platform: "chatgpt", conversationKey: "c1", messageKey: "m1", conversationPath: "/c/c1", kind: "question" } as const;
@@ -116,19 +117,21 @@ describe("desktop link store", () => {
 
 describe("export and delete all", () => {
   const chromeLinkStore = createLinkStore(memoryKeyStore());
-  it("exports settings, bookmarks and history (not the device link) and deletes everything including the link", async () => {
+  it("exports settings, bookmarks, history and follow-up links (not the device link) and deletes everything including the link", async () => {
     const fake = installChromeFake();
     await saveSettings({ keepReadingHistory: false });
     await addBookmark({ ...base });
     await upsertConversation({ platform: "gemini", conversationKey: "g", messageCount: 1, questionCount: 1, adapterStatus: "ready" });
     await chromeLinkStore.save({ deviceId: "d", desktopName: "PC", pairedAt: 1 }, await importHmacKey(new Uint8Array(32).fill(7), false));
     await setPendingJump({ bookmarkId: "b", platform: "chatgpt", conversationKey: "c1", expiresAt: Date.now() + 1000 });
+    await saveFollowUps("chatgpt", "c1", [{ followUpKey: "q2", sourceQuestionKey: "q1", answerKey: "a1", createdAt: 1 }]);
 
     const data = await exportAll(new Date("2026-01-02T03:04:05Z"));
     expect(data).toMatchObject({ app: "chatflow-extension", version: 1, exportedAt: "2026-01-02T03:04:05.000Z" });
     expect(data.settings.keepReadingHistory).toBe(false);
     expect(data.bookmarks).toHaveLength(1);
     expect(data.history).toHaveLength(1);
+    expect(data.followUps["chatgpt|c1"]?.links).toHaveLength(1);
     expect(JSON.stringify(data)).not.toContain("deviceId");
 
     await deleteAll();
@@ -153,5 +156,7 @@ describe("pending jump and settings normalization", () => {
     const fake = installChromeFake({ settings: { anchorThresholdPx: 999, theme: "neon", readingMode: "lock" } });
     expect(fake).toBeTruthy();
     expect(await loadSettings()).toMatchObject({ anchorThresholdPx: 24, theme: "system", readingMode: "lock" });
+    installChromeFake({ settings: { askToolbar: false, showContextStrip: "yes" } });
+    expect(await loadSettings()).toMatchObject({ askToolbar: false, showContextStrip: true, holdPlaceWhenAsking: true });
   });
 });

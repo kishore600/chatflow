@@ -50,6 +50,12 @@ export interface DetectedMessage {
   /** Truncated single-line label for navigation (user questions only by default). */
   label?: string;
   providerMessageId?: string;
+  /**
+   * The provider keeps a placeholder for this message but has not rendered it (virtualized
+   * transcript, e.g. claude.ai). Its element exists and has a position; its content and label
+   * appear once it is scrolled into view.
+   */
+  unloaded?: boolean;
 }
 
 export type ConversationDetectionResult =
@@ -127,6 +133,12 @@ export interface UserSettings {
   onboardingComplete: boolean;
   /** Send the active conversation's title to the paired desktop app (off by default). */
   shareTitlesWithDesktop: boolean;
+  /** Ask in place: show ChatFlow's Ask toolbar when text is selected in an answer. */
+  askToolbar: boolean;
+  /** Ask in place: show which question the answer being read belongs to, once it is off screen. */
+  showContextStrip: boolean;
+  /** Ask in place: hold the reading position while a follow-up is asked and answered, with a way back. */
+  holdPlaceWhenAsking: boolean;
 }
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -139,4 +151,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   keepReadingHistory: true,
   onboardingComplete: false,
   shareTitlesWithDesktop: false,
+  askToolbar: true,
+  showContextStrip: true,
+  holdPlaceWhenAsking: true,
 };

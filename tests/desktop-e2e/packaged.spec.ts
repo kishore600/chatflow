@@ -65,8 +65,9 @@ let userData = "";
 test.beforeAll(async () => {
   userData = mkdtempSync(join(tmpdir(), "chatflow-pkg-"));
   // Chromium's own debugging switch still works (the fuses only block Node's --inspect); the
-  // test uses it to look at the windows.
-  child = spawn(executable!, [`--remote-debugging-port=${CDP_PORT}`], {
+  // test uses it to look at the windows. The mock keychain keeps test runs out of the real macOS
+  // keychain (otherwise macOS shows a keychain prompt that outlives the test's app).
+  child = spawn(executable!, [`--remote-debugging-port=${CDP_PORT}`, "--use-mock-keychain"], {
     env: {
       ...process.env,
       CHATFLOW_USER_DATA_DIR: userData,

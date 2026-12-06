@@ -3,6 +3,7 @@ import normal from "../../../../../tests/adapter-fixtures/gemini/normal-conversa
 import noIds from "../../../../../tests/adapter-fixtures/gemini/no-container-ids.html?raw";
 import home from "../../../../../tests/adapter-fixtures/gemini/no-conversation.html?raw";
 import changed from "../../../../../tests/adapter-fixtures/gemini/changed-layout.html?raw";
+import live from "../../../../../tests/adapter-fixtures/gemini/chat-window-2026-12.html?raw";
 import { createGeminiAdapter } from "./index";
 
 const ID = "1a2b3c4d5e6f7a8b";
@@ -47,7 +48,7 @@ describe("matches", () => {
   });
   it("exposes id and version", () => {
     expect(a.id).toBe("gemini");
-    expect(a.version).toBe("0.1.0");
+    expect(a.version).toBe("0.2.0");
   });
 });
 
@@ -299,7 +300,7 @@ describe("health", () => {
     stubScroller(document.querySelector<HTMLElement>("#scroller")!);
     expect(createGeminiAdapter().health()).toEqual({
       adapterId: "gemini",
-      adapterVersion: "0.1.0",
+      adapterVersion: "0.2.0",
       status: "ready",
       issues: [],
     });
@@ -390,5 +391,96 @@ describe("observeChanges", () => {
     await flush();
     vi.advanceTimersByTime(2000);
     expect(cb).not.toHaveBeenCalled();
+  });
+});
+
+describe("2026-12 page (structure recorded from the live site)", () => {
+  const CHAT = "/app/cc7047985294bb55";
+
+  it("finds the chat, not the side nav's list, which is also an <infinite-scroller>", () => {
+    load(live, CHAT);
+    document.title = "System Test - Google Gemini";
+    const a = createGeminiAdapter();
+    expect(a.detectConversation()).toMatchObject({
+      status: "ready",
+      conversationKey: "cc7047985294bb55",
+      title: "System Test",
+      issues: [],
+    });
+    const msgs = a.getMessages();
+    expect(msgs.map((m) => [m.key, m.role, m.label])).toEqual([
+      ["c87bf8bc7829f0a9:user", "user", "Is this thing on?"],
+      ["c87bf8bc7829f0a9:model", "assistant", undefined],
+    ]);
+  });
+
+  it("keeps a quoted line apart from the question after it (one <p> per line)", () => {
+    load(live, CHAT);
+    document.querySelector(".query-text")!.insertAdjacentHTML(
+      "beforeend",
+      '<p class="query-text-line"><span>&gt; Loud and clear.</span></p><p class="query-text-line"><br></p>' +
+        '<p class="query-text-line"><span>Why so loud?</span></p>',
+    );
+    document.querySelector(".query-text-line")!.remove();
+    const label = createGeminiAdapter().getMessages()[0]?.label;
+    expect(label).toBe("Why so loud? “Loud and clear.”");
+  });
+
+  it("a just-sent turn without an id yet doesn't make the page 'limited support'", () => {
+    load(live, CHAT);
+    const turn = document.querySelector(".conversation-container")!;
+    const pending = turn.cloneNode(true) as Element;
+    pending.removeAttribute("id");
+    turn.after(pending);
+    const a = createGeminiAdapter();
+    expect(a.detectConversation()).toMatchObject({ status: "ready", issues: [] });
+    expect(a.getMessages().map((m) => m.key)).toEqual([
+      "c87bf8bc7829f0a9:user",
+      "c87bf8bc7829f0a9:model",
+      expect.stringMatching(/^user-2-[0-9a-f]{6}$/),
+      "model-3",
+    ]);
+    // An id-less turn before one with an id is a real layout change.
+    turn.before(pending.cloneNode(true));
+    expect(a.detectConversation().status).toBe("degraded");
+  });
+
+  it("re-reads when a new turn gets its id (keys change then)", async () => {
+    load(live, CHAT);
+    const a = createGeminiAdapter();
+    let calls = 0;
+    const stop = a.observeChanges(() => calls++);
+    document.querySelector(".conversation-container")!.id = "d00000000000000a";
+    await new Promise((r) => setTimeout(r, 250));
+    stop();
+    expect(calls).toBe(1);
+    expect(a.getMessages()[0]?.key).toBe("d00000000000000a:user");
+  });
+
+  it("uses the chat's own scroller even before the chat overflows it", () => {
+    load(live, CHAT);
+    const a = createGeminiAdapter();
+    expect(a.getScrollContainer()).toBe(document.querySelector("#scroller"));
+    expect(a.health()).toMatchObject({ status: "ready", issues: [] });
+  });
+
+  it("reads the answer's paragraphs, not the action buttons", () => {
+    load(live, CHAT);
+    const a = createGeminiAdapter();
+    const blocks = a.getReadingBlocks(a.getMessageElement("c87bf8bc7829f0a9:model")!);
+    expect(blocks.map((b) => b.textContent)).toEqual(["Loud and clear.", "What should we try next?"]);
+  });
+
+  it("idle while the dictation button shows; the composer is the Quill editor", () => {
+    load(live, CHAT);
+    const a = createGeminiAdapter();
+    expect(a.getStreamingState()).toBe("idle");
+    expect(a.getComposer()?.classList.contains("ql-editor")).toBe(true);
+  });
+
+  it("the title ignores a bare product name", () => {
+    load(live, CHAT);
+    document.title = "Google Gemini";
+    expect(createGeminiAdapter().detectConversation()).not.toHaveProperty("title");
   });
 });

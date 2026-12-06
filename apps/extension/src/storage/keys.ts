@@ -4,6 +4,7 @@ export const KEYS = {
   history: "history",
   desktopLink: "desktopLink",
   pendingJump: "pendingJump",
+  followUps: "followUps",
 } as const;
 
 /** Read-modify-write on chrome.storage has no transactions; serialize within one context. */

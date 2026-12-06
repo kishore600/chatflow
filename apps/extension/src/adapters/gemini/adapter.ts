@@ -15,12 +15,12 @@ import {
   observeScoped,
   outermostBlocks,
   shortHash,
-  textWithout,
+  linesWithout,
   topInset,
 } from "../common/dom";
 import * as S from "./selectors";
 
-export const ADAPTER_VERSION = "0.1.0";
+export const ADAPTER_VERSION = "0.2.0";
 
 const NO_ID_ISSUE = "no conversation-container ids; using positional keys";
 
@@ -32,14 +32,26 @@ interface Entry {
 export function createGeminiAdapter(doc: Document = document, win: Window = window): PlatformAdapter {
   const scroller = createScrollFinder(doc, win);
 
-  const threadRootOrNull = (): HTMLElement | null => firstMatch(doc, S.THREAD_ROOTS);
+  /** The first candidate holding messages, else the first candidate on the page. */
+  const threadRootOrNull = (): HTMLElement | null => {
+    for (const sel of S.THREAD_ROOTS) {
+      for (const el of Array.from(doc.querySelectorAll<HTMLElement>(sel))) {
+        if (el.querySelector(`${S.CONTAINER}, ${S.ANY_MESSAGE}`)) return el;
+      }
+    }
+    return firstMatch(doc, S.THREAD_ROOTS);
+  };
   const threadRoot = (): ParentNode => threadRootOrNull() ?? doc.body ?? doc;
 
   /** Scan the thread once; returns deduped entries in document order. */
   function scan(): { entries: Entry[]; missingIds: boolean; duplicates: number } {
     const entries: Entry[] = [];
     const seen = new Set<string>();
-    let missingIds = false;
+    // A turn just sent has no id until the reply starts: id-less turns at the end are normal, so
+    // only an id-less turn before one with an id (or no ids at all) means the layout changed.
+    let idless = false;
+    let withId = false;
+    let gap = false;
     let duplicates = 0;
     let ordinal = 0;
     for (const el of Array.from(threadRoot().querySelectorAll<HTMLElement>(S.ANY_MESSAGE))) {
@@ -52,10 +64,12 @@ export function createGeminiAdapter(doc: Document = document, win: Window = wind
       let key: string;
       let confidence: KeyConfidence;
       if (containerId) {
+        withId = true;
+        if (idless) gap = true;
         key = `${containerId}:${role === "user" ? "user" : "model"}`;
         confidence = "derived";
       } else {
-        missingIds = true;
+        idless = true;
         if (role === "user") {
           key = `user-${ordinal}-${shortHash(collapse(el.textContent ?? ""))}`;
           confidence = "derived";
@@ -73,13 +87,14 @@ export function createGeminiAdapter(doc: Document = document, win: Window = wind
       const message: DetectedMessage = { key, keyConfidence: confidence, role, ordinal };
       if (role === "user") {
         const textEl = firstMatch(el, S.USER_TEXT) ?? el;
-        const label = makeLabel(textWithout(textEl, S.HIDDEN_TEXT));
+        // Gemini renders each line of the message as its own <p>: keep the breaks for the label.
+        const label = makeLabel(linesWithout(textEl, S.HIDDEN_TEXT));
         if (label) message.label = label;
       }
       entries.push({ message, element: el });
       ordinal++;
     }
-    return { entries, missingIds, duplicates };
+    return { entries, missingIds: gap || (idless && !withId), duplicates };
   }
 
   const firstContent = (): HTMLElement | null =>
@@ -98,7 +113,9 @@ export function createGeminiAdapter(doc: Document = document, win: Window = wind
   function sideNavTitle(): string | undefined {
     const el = firstMatch(doc, S.TITLE_SELECTORS);
     const t = collapse(el?.textContent ?? "");
-    return t || undefined;
+    if (t) return t;
+    const dt = collapse((doc.title ?? "").replace(S.TITLE_SUFFIX, ""));
+    return dt && !S.PRODUCT_TITLE.test(dt) ? dt.slice(0, 120) : undefined;
   }
 
   function detectConversation(): ConversationDetectionResult {
@@ -137,7 +154,18 @@ export function createGeminiAdapter(doc: Document = document, win: Window = wind
     return outermostBlocks(container, S.BLOCK_SKIP);
   }
 
-  const scrollEl = (): HTMLElement | null => scroller.find(firstContent());
+  /** The chat's own scroller when it holds the conversation, else the nearest overflowing ancestor. */
+  const scrollEl = (): HTMLElement | null => {
+    const first = firstContent();
+    if (!first) return null;
+    for (const sel of S.SCROLLERS) {
+      for (const el of Array.from(doc.querySelectorAll<HTMLElement>(sel))) {
+        const oy = win.getComputedStyle(el).overflowY;
+        if (el.contains(first) && (oy === "auto" || oy === "scroll" || oy === "overlay")) return el;
+      }
+    }
+    return scroller.find(first);
+  };
 
   function getStreamingState(): StreamingState {
     if (doc.querySelector(S.STOP_BUTTON)) return "streaming";
@@ -182,7 +210,9 @@ export function createGeminiAdapter(doc: Document = document, win: Window = wind
       bottomInset(doc, win, doc, scrollEl(), S.BOTTOM_UI, getComposer(), firstContent()),
     getComposer,
     getStreamingState,
-    observeChanges: (cb) => observeScoped(win, () => threadRoot() as Node, cb),
+    // A new turn gets its conversation-container id only once the reply starts; keys change then.
+    observeChanges: (cb) =>
+      observeScoped(win, () => threadRoot() as Node, cb, undefined, undefined, ["id"]),
     health,
   };
 }

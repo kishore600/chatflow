@@ -1,6 +1,6 @@
 # ChatFlow Privacy
 
-Status: reflects the 0.1.0 build (2026-12-06); final public policy wording still to do. Source of truth: `SPEC.md` (sections 2, 8.3, 11, 12, 17). This document distills those sections; it does not replace them.
+Status: reflects the 0.2.0 build (2026-12-06, adds Ask in place); final public policy wording still to do. Source of truth: `SPEC.md` (sections 2, 8.3, 11, 12, 17). This document distills those sections; it does not replace them.
 
 ## Privacy statement (plain language, draft)
 
@@ -9,6 +9,7 @@ ChatFlow helps you move around long AI chat conversations in your browser. It do
 - **Your conversations stay on your computer.** ChatFlow does not send your chat text to us or to any other service.
 - **You do not give ChatFlow any AI account details.** ChatFlow never asks for your password, API key, or session cookies, and it never reads them.
 - **ChatFlow only runs on the AI websites it supports:** `chatgpt.com`, `chat.openai.com`, `claude.ai`, `gemini.google.com` and `notebooklm.google.com`. It does nothing on other sites. Extension permissions are just `storage` and `alarms`.
+- **ChatFlow never sends a message for you.** Ask in place only puts a quote of the passage you chose into the site's chat box, at your request; you finish it and press Send yourself.
 - **ChatFlow stores a small amount of navigation data locally.** This includes bookmarks you create, your settings, and simple identifiers that let it find questions and answers again. You can export or delete all of it at any time.
 - **ChatFlow does not record your screen, your keystrokes, or your activity in the background.**
 - **You do not need to pay for or set up any AI API key** for ChatFlow's core features to work.
@@ -25,6 +26,7 @@ Metadata only, enough for navigation and bookmarks:
 | Navigation labels | "How do I invert a map?" (first words) | Short, held in memory for the navigator. Not persisted, except as a bookmark excerpt you create |
 | Reading anchors | message key, block index, viewport offset, short text hash | The hash is truncated and used only to find a nearby block. The raw text is not kept |
 | Bookmarks | ID, platform, conversation key and path, message key, title, a short excerpt (about 120 characters), your note, anchor offsets | You create these explicitly. Stored by the extension only. The desktop fetches the list when you open its Bookmarks view and keeps it in memory, not on disk |
+| Follow-up links (Ask in place) | follow-up question key, source question key, answer key, block index, short text hash, created time | No text. Up to 100 links per conversation, 200 conversations (least recently updated dropped). Covered by export and delete all |
 | Reading history | platform, conversation key and path, title if the page has one, message and question counts, adapter status, first/last seen | Metadata only; last 500 conversations |
 | Settings | reading mode, panel position, shortcuts, theme, privacy preferences | |
 | Pairing data | Extension: non-extractable device key in IndexedDB; `chrome.storage.local` holds only deviceId, desktopName, pairedAt. Desktop: device list with the device key encrypted by the OS keychain (plain fallback, flagged `keyProtection`), extension id, timestamps | Used only for the desktop link. The key never crosses the socket. The 12-character pairing code is one-time, valid 5 minutes, and not stored |
@@ -49,7 +51,7 @@ Full conversation bodies are not stored by default. If local text search is ever
 3. **No credential access.** Never read cookies, `localStorage` auth values, or provider tokens. Do not export them.
 4. **Minimal Chrome host permissions.** The manifest has no `host_permissions`; the content script matches only the five supported hosts above. Adding a platform means adding its match, with a documented reason and a checklist entry (see `PLATFORM-COMPATIBILITY.md`).
 5. **Hash, do not store, text.** Text fingerprints are short, truncated hashes used only for local lookup. Never persist raw message text for anchors. Treat a short hash as low-sensitivity, not as proof of anonymity, and keep it local.
-6. **No automatic submission.** ChatFlow must never press send or submit a prompt.
+6. **No automatic submission.** ChatFlow must never press send or submit a prompt. Ask in place may place a quoted draft in the composer when the user asks (toolbar, Alt+Shift+A); it never presses Enter, clicks Send or submits a form. If the draft can't be placed, the quote goes to the clipboard and the user is told. The selected text is held in memory only until it is used.
 7. **Local deletion and export.** Every local record must be covered by "delete all" and "export" features.
 8. **Diagnostics exclude conversation text.** Logs, crash reports, and support bundles must not contain message bodies, labels, anchors' hashes, or page HTML. Log message keys only, and only when needed for debugging.
 9. **Authoritative store per record.** Each record type has one owner (extension storage or desktop SQLite). Do not keep silent copies of conversation metadata in both places.

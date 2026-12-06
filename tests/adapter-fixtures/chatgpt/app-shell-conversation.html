@@ -1,0 +1,99 @@
+<!--
+  Synthetic fixture of ChatGPT's signed-in "app shell" layout. Structure copied from chatgpt.com on
+  2026-12-06 (signed-in chat at /c/<id>); class names and most wrappers removed, text invented.
+  The app keeps the previously opened chat mounted in a hidden <main>; the visible one is second.
+  An inner .thread-scroll-container scrolls; the page header is fixed.
+-->
+<div id="root">
+  <header style="position:fixed;top:0;left:0;right:0;height:52px;background:#fff;z-index:2">Earlier chat title</header>
+  <div hidden>
+    <main>
+      <div class="thread-scroll-container" role="region" style="height:400px;overflow-y:auto">
+        <div data-rail-chat-transcript="true" data-chatgpt-conversation-selection-target="aaaaaaaa-0000-0000-0000-000000000000">
+          <div data-virtualized-turn="">
+            <div data-turn-key="99999999-0000-4000-8000-000000000001">
+              <div data-talvt-turn-state="complete">
+                <h4 data-conversation-role="user">You said:</h4>
+                <div data-chatgpt-search-message-ids="99999999-0000-4000-8000-000000000001" data-accepted-prompt-id="99999999-0000-4000-8000-000000000001">
+                  <div data-user-message-bubble="" data-user-message-has-prompt="">HIDDEN-CHAT question that must not be listed</div>
+                </div>
+                <div data-final-response="" data-chatgpt-assistant-response="">
+                  <h4 data-conversation-role="assistant">ChatGPT said:</h4>
+                  <div data-response-body="99999999-0000-4000-8000-000000000002"><div data-dil-response=""><p>HIDDEN-CHAT answer.</p></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <form data-chatgpt-composer=""><div class="ProseMirror" contenteditable="true"></div></form>
+    </main>
+  </div>
+  <div>
+    <main>
+      <div class="thread-scroll-container" role="region" tabindex="0" style="height:420px;overflow-y:auto;padding-top:52px">
+        <div data-thread-user-message-navigation-content="true">
+          <div data-rail-chat-transcript="true" data-thread-find-target="conversation" data-chatgpt-conversation-selection-target="6b12fd8e-7cdc-83ec-af83-1c6b03c31454">
+            <div data-virtualized-turn="">
+              <div data-turn-key="44af46fa-8158-4177-8da6-689040413fa8">
+                <div data-content-search-turn-key="44af46fa-8158-4177-8da6-689040413fa8">
+                  <div data-talvt-turn-state="complete">
+                    <div data-spacing="activity">
+                      <h4 data-conversation-role="user">You said:</h4>
+                      <div data-chatgpt-search-unit-key="44af46fa-8158-4177-8da6-689040413fa8:0:u" data-chatgpt-search-message-ids="44af46fa-8158-4177-8da6-689040413fa8" data-accepted-prompt-id="44af46fa-8158-4177-8da6-689040413fa8">
+                        <div data-content-search-unit-key="44af46fa-8158-4177-8da6-689040413fa8:0:u">
+                          <div data-user-message-bubble="" data-user-message-has-prompt="">How do I plan a small vegetable garden?</div>
+                          <div data-markdown-copy="contents"><div data-markdown-copy="exclude"><button type="button">Copy</button><button type="button">Edit message</button></div></div>
+                        </div>
+                      </div>
+                      <!-- An intermediate step: a response body outside the shown answer. Not a message. -->
+                      <div><div data-response-body="0d0d0d0d-0000-4000-8000-00000000000a"><p>Thinking about layout and sunlight</p></div></div>
+                      <div data-final-response="" data-content-search-unit-key="44af46fa-8158-4177-8da6-689040413fa8:3:a" data-chatgpt-assistant-response="" data-chatgpt-search-message-ids="c8376821-2d88-408b-a517-b724cef71f0e">
+                        <h4 data-conversation-role="assistant">ChatGPT said:</h4>
+                        <div data-response-body="c8376821-2d88-408b-a517-b724cef71f0e">
+                          <div data-chatgpt-selection-message-id="c8376821-2d88-408b-a517-b724cef71f0e">
+                            <div data-dil-source-message-id="c8376821-2d88-408b-a517-b724cef71f0e" data-markdown-copy="contents">
+                              <div data-dil-response="" data-dil-message-id="c8376821-2d88-408b-a517-b724cef71f0e">
+                                <h2>Start small</h2>
+                                <ol><li><p>Pick a spot with six or more hours of sun.</p></li><li><p>Build one raised bed about 1 by 2 metres.</p></li></ol>
+                                <p>Water deeply twice a week rather than a little every day.</p>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div data-virtualized-turn="">
+              <div data-turn-key="5b5b5b5b-1111-4222-8333-444444444444">
+                <div data-talvt-turn-state="complete">
+                  <h4 data-conversation-role="user">You said:</h4>
+                  <div data-chatgpt-search-message-ids="5b5b5b5b-1111-4222-8333-444444444444" data-accepted-prompt-id="5b5b5b5b-1111-4222-8333-444444444444">
+                    <div data-user-message-bubble="" data-user-message-has-prompt="">Which vegetables are easiest for beginners?</div>
+                  </div>
+                  <div data-final-response="" data-chatgpt-assistant-response="">
+                    <h4 data-conversation-role="assistant">ChatGPT said:</h4>
+                    <div data-response-body="6c6c6c6c-1111-4222-8333-555555555555">
+                      <div data-dil-response="">
+                        <p>Lettuce, radishes, bush beans and zucchini are forgiving and grow quickly.</p>
+                        <p>Herbs such as basil and mint are also easy, though mint spreads fast.</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div style="height:600px"></div>
+          </div>
+        </div>
+      </div>
+      <form data-chatgpt-composer="" style="position:sticky;bottom:0;height:52px">
+        <div class="ProseMirror" contenteditable="true"></div>
+        <button type="button" aria-label="Start Voice" data-composer-voice-start=""></button>
+      </form>
+    </main>
+  </div>
+</div>

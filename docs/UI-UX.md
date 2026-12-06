@@ -70,7 +70,7 @@ Rules: do not intercept while the user types in an unrelated field unless the sh
 - Never takes focus unexpectedly; never covers the browser composer by default.
 - Remembers position per display configuration; recovers onto a visible display if a monitor disconnects or resolution changes.
 - Windows and macOS window behaviour differs; test each separately.
-- Does not imply it can send prompts. Composer shortcut only focuses the provider's input when reliably identified, never submits (SPEC §7.4).
+- Does not imply it can send prompts. Composer shortcut only focuses the provider's input when reliably identified, never submits (SPEC §7.4). Ask in place may place a quoted draft in that input when the user asks; the user always presses Send (see the Ask in place proposal (https://claude.ai/artifact/EvkumA3psdUNaZBfn4YkKA, private to its owner)).
 
 ## 6. Desktop main window (Phase 2)
 

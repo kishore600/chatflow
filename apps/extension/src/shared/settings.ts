@@ -21,6 +21,9 @@ export function normalizeSettings(stored: Partial<UserSettings> | undefined): Us
     keepReadingHistory: bool(s.keepReadingHistory, DEFAULT_SETTINGS.keepReadingHistory),
     onboardingComplete: bool(s.onboardingComplete, DEFAULT_SETTINGS.onboardingComplete),
     shareTitlesWithDesktop: bool(s.shareTitlesWithDesktop, DEFAULT_SETTINGS.shareTitlesWithDesktop),
+    askToolbar: bool(s.askToolbar, DEFAULT_SETTINGS.askToolbar),
+    showContextStrip: bool(s.showContextStrip, DEFAULT_SETTINGS.showContextStrip),
+    holdPlaceWhenAsking: bool(s.holdPlaceWhenAsking, DEFAULT_SETTINGS.holdPlaceWhenAsking),
   };
 }
 

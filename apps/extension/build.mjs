@@ -20,6 +20,8 @@ const common = {
   minify: !watch,
   logLevel: "info",
   legalComments: "none",
+  // Build stamp, so a running copy can be told apart from an older one after a reload.
+  define: { __CHATFLOW_BUILD__: JSON.stringify(new Date().toISOString().slice(0, 19).replace("T", " ")) },
 };
 
 const configs = [

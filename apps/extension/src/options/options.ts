@@ -85,6 +85,28 @@ function readingSection(s: UserSettings): HTMLElement {
   );
 }
 
+// ---- Ask in place ----------------------------------------------------------------
+
+function askSection(s: UserSettings): HTMLElement {
+  const toggle = (key: "askToolbar" | "showContextStrip" | "holdPlaceWhenAsking", id: string, label: string, hint: string) => {
+    const box = h("input", { id, type: "checkbox", checked: s[key] });
+    box.addEventListener("change", () => void saveSettings({ [key]: box.checked } as Partial<UserSettings>));
+    return h("div", { className: "field" }, h("div", { className: "row" }, box, h("label", { htmlFor: id }, label)), h("span", { className: "hint" }, hint));
+  };
+  return section(
+    "ask",
+    "Ask in place",
+    h(
+      "p",
+      { className: "hint" },
+      "Ask about any passage without losing your place. ChatFlow puts a quote of it in the chat box for you to finish; it never sends anything. Your place is held while the answer arrives, and Back to your place (Alt+Shift+Backspace) returns you to it.",
+    ),
+    toggle("askToolbar", "ask-toolbar", "Show the Ask toolbar when you select text in an answer", "Ask about this, Simpler, Example and Bookmark. Turn off if you prefer the site's own quote button; holding your place still works."),
+    toggle("holdPlaceWhenAsking", "ask-hold", "Hold my place while I ask", "Starting a question while scrolled up keeps the page still (Reading Lock) until you go to the answer and come back."),
+    toggle("showContextStrip", "ask-strip", "Show which question I'm reading", "A slim bar at the top of long answers: the question number, its words and the paragraph you're on."),
+  );
+}
+
 // ---- Keyboard shortcuts ---------------------------------------------------------
 
 async function shortcutsSection(): Promise<HTMLElement> {
@@ -103,6 +125,8 @@ async function shortcutsSection(): Promise<HTMLElement> {
   }
   list.append(
     h("li", { className: "row", style: "justify-content: space-between" }, h("span", null, "Previous / next question (on the page)"), h("span", null, h("kbd", null, "Alt+Shift+↑"), " ", h("kbd", null, "Alt+Shift+↓"))),
+    h("li", { className: "row", style: "justify-content: space-between" }, h("span", null, "Ask about the paragraph you're reading (on the page)"), h("kbd", null, "Alt+Shift+A")),
+    h("li", { className: "row", style: "justify-content: space-between" }, h("span", null, "Back to your place after a follow-up (on the page)"), h("kbd", null, "Alt+Shift+Backspace")),
   );
   const open = h("button", { type: "button" }, "Change shortcuts in Chrome");
   open.addEventListener("click", () => void chrome.tabs.create({ url: "chrome://extensions/shortcuts" }));
@@ -275,7 +299,7 @@ function privacySection(): HTMLElement {
       h("li", null, "ChatFlow only runs on chatgpt.com, claude.ai, gemini.google.com and notebooklm.google.com. It requests no other site access."),
       h("li", null, "It reads the page locally to find your questions and keep your place. Conversation text is never sent anywhere."),
       h("li", null, "Bookmarks save a short excerpt you chose to keep, on this device only."),
-      h("li", null, "No API keys, passwords or cookies are used. ChatFlow never types into or submits the message box."),
+      h("li", null, "No API keys, passwords or cookies are used. ChatFlow never sends a message: Ask in place only puts a quote in the message box when you ask, and you press Send."),
       h("li", null, "If you pair the desktop app, only status (without conversation titles unless you allow them above), question labels you ask to see, and bookmarks the desktop asks for go to it, over 127.0.0.1."),
     ),
   );
@@ -292,6 +316,7 @@ async function main() {
 
   app.append(
     readingSection(settings),
+    askSection(settings),
     await shortcutsSection(),
     desktopSection(settings),
     bookmarks.el,

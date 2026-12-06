@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ChatFlow",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnwasYn87GyuAE2j1mliUUiAXYuPr4+jzJI5NjKhs8TeiWXoxmDaLSsoFDd5L38SLR1jCo7bqqLszTmciaQiwgWFxWVGd2prn8viPdWrdsBMuVWu/JBVzeelZXOPebVWqqodbXp3mWuVRZjeZfBzBiMuKOUMY2IOoBB4KJsqDeKkFPyLufGkgLy6BzlTdXhSvmu/LQaedBibKEZIk2lOkgXbt0mNHLAvL6Px2xKanfIDMxWykoRmdxZE7ubKa+hWssk21eekK2CxrsQgQPLQweIvzlY809uQlQz+gCFeIhongi53EisKj9cy5uLiH5kAHIJ2rCM/QZqmPd4CvEp8cvwIDAQAB",
   "description": "Keep your place in long AI conversations: reading lock, follow latest, and a question navigator.",
   "minimum_chrome_version": "116",

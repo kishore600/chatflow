@@ -1,0 +1,71 @@
+<!--
+  Synthetic fixture of ChatGPT's newer ("octane") layout. Structure copied from chatgpt.com on
+  2026-12-06 (signed-out chat at /uc/<id>); class names and most wrappers removed, text invented.
+  The document scrolls (no inner scroller); header and composer are position:fixed.
+-->
+<div id="web-mobile-root">
+  <div data-app-shell="" data-mobile-shell="desktop">
+    <div data-ds-top-chrome="" style="position:fixed;top:0;left:0;right:0;height:60px;background:#fff;z-index:2">
+      <header data-slot="header">ChatGPT</header>
+    </div>
+    <div data-testid="ds-document-layout">
+      <main data-slot="conversation" style="padding:70px 0 120px">
+        <section data-web-mobile-conversation="" data-conversation-id="6b1564ec-da88-83ea-8ad6-4d415d4c688e">
+          <div data-mobile-thread="">
+            <div data-mobile-thread-content="">
+              <div data-octane-server-owned-transcript="">
+                <ol data-conversation-transcript="" style="list-style:none;margin:0;padding:0">
+                  <li data-message-role="user" id="2e09f785-fc42-487b-ac49-3adbdfdc7da6">
+                    <h4 data-message-attribution="">You said:</h4>
+                    <div data-submit-message-animation-target="">
+                      <div><div><div data-user-message-bubble=""><p data-user-message-copy="">Name three primary colors, as a bulleted list.</p></div></div></div>
+                      <div><div data-user-message-actions="" data-message-actions="" role="group"><button type="button">Copy</button><span role="status" aria-live="polite"></span></div></div>
+                    </div>
+                  </li>
+                  <li data-message-role="assistant" id="20565d9e-48f0-4004-80b9-cca58994a25d" data-message-complete="" data-assistant-content-started="">
+                    <h4 data-message-attribution="">ChatGPT said:</h4>
+                    <div>
+                      <div><div><div data-assistant-markdown="" data-assistant-markdown-root="">
+                        <div aria-busy="false"><div><section dir="auto">
+                          <ul><li><p>Red</p></li><li><p>Blue</p></li><li><p>Yellow</p></li></ul>
+                        </section></div></div>
+                      </div></div></div>
+                    </div>
+                    <div data-assistant-message-actions="" data-message-actions="" role="group"><button type="button">Copy</button></div>
+                  </li>
+                  <li data-message-role="user" id="4d4b796f-4fab-4188-9526-1df00be2da2a">
+                    <h4 data-message-attribution="">You said:</h4>
+                    <div data-submit-message-animation-target="">
+                      <div><div><div data-user-message-bubble=""><p data-user-message-copy="">Write three short paragraphs about why the sky is blue.</p></div></div></div>
+                      <div><div data-user-message-actions="" data-message-actions="" role="group"><button type="button">Copy</button></div></div>
+                    </div>
+                  </li>
+                  <li data-message-role="assistant" id="ec08eb66-49cd-40f4-bb7b-85e0fe2cda21" data-message-complete="" data-assistant-content-started="">
+                    <h4 data-message-attribution="">ChatGPT said:</h4>
+                    <div>
+                      <div><div><div data-assistant-markdown="" data-assistant-markdown-root="">
+                        <div aria-busy="false"><div><section dir="auto">
+                          <p>The sky looks blue because air scatters short (blue) wavelengths of sunlight far more than long (red) ones. This effect is called Rayleigh scattering.</p>
+                          <p>Sunlight contains every color. As it passes through the atmosphere, nitrogen and oxygen molecules bounce the blue part in every direction, so blue light reaches your eyes from all over the sky.</p>
+                          <p>Violet scatters even more, but sunlight carries less of it and our eyes are less sensitive to it, so the sky looks blue rather than violet.</p>
+                        </section></div></div>
+                      </div></div></div>
+                    </div>
+                    <div data-assistant-message-actions="" data-message-actions="" role="group"><button type="button">Copy</button></div>
+                  </li>
+                </ol>
+              </div>
+            </div>
+          </div>
+          <div data-thread-bottom-anchor=""></div>
+        </section>
+      </main>
+    </div>
+    <footer data-ds-composer="" style="position:fixed;left:0;right:0;bottom:0;height:88px;background:#fff">
+      <form>
+        <textarea aria-label="Chat with ChatGPT" data-mobile-composer-prompt="" id="mobile-composer-prompt"></textarea>
+        <button type="submit" data-composer-submit="" aria-label="Send message" data-send-label="Send message" data-stop-label="Stop generating" aria-disabled="true"></button>
+      </form>
+    </footer>
+  </div>
+</div>

@@ -16,10 +16,14 @@ import {
 } from "../shared/messages";
 import { loadSettings, onSettingsChanged } from "../shared/settings";
 import { addBookmark, deleteBookmark, getBookmark, listBookmarks, onBookmarksChanged } from "../storage/bookmarks";
+import { loadFollowUps, saveFollowUps } from "../storage/follow-ups";
 import { upsertConversation } from "../storage/history";
 import { excerpt } from "../storage/keys";
 import { clearPendingJump, getPendingJump, type PendingJump } from "../storage/pending-jump";
 import { InPageNavigator } from "./navigator";
+import { extensionContextAlive, isContextInvalidated } from "./lifecycle";
+import { QuestionMemory } from "./question-memory";
+import { AskInPlace, displayLabel, type AskHost } from "./ask/controller";
 
 /** Retry schedule (ms) for detecting a conversation after load or SPA navigation. */
 const ATTACH_RETRIES = [0, 300, 1000, 2500, 5000];
@@ -29,7 +33,19 @@ const REPORT_MIN_INTERVAL_MS = 250;
 const HISTORY_MIN_INTERVAL_MS = 3000;
 const PENDING_JUMP_GIVE_UP_MS = 6000;
 const NOTICE_MS = 3500;
+/** Revealing a question the provider unmounted: scroll steps, wait per step, and give-up time. */
+const REVEAL_STEP_FRACTION = 0.85;
+const REVEAL_SETTLE_MS = 120;
+const REVEAL_MAX_MS = 8000;
+/** Revealing a message the provider keeps a placeholder for: poll interval and give-up time. */
+const REVEAL_POLL_MS = 40;
+const REVEAL_LOAD_MS = 2000;
+/** Shown for a question the page has not rendered yet (its words are unknown until then). */
+const NOT_LOADED = "(not loaded yet)";
 const CHANGED_DESTINATION = "This bookmark's destination may have changed";
+const UPDATED_NOTICE = "ChatFlow was updated or reloaded. Refresh this page to keep using it.";
+
+
 
 type JumpOutcome = "exact" | "fallback" | "missing";
 
@@ -41,6 +57,10 @@ class ChatFlowContent {
   private stopObserving: (() => void) | null = null;
   private stopScrollTracking: (() => void) | null = null;
   private questions: DetectedMessage[] = [];
+  /** Remembers questions the provider unmounted (virtualized transcripts). */
+  private memory = new QuestionMemory();
+  /** Bumped by every new jump so an older reveal-in-progress stops. */
+  private revealToken = 0;
   private mode: ReadingMode = "manual";
   private followPaused = false;
   /** Question the user just navigated to; it stays "current" until they scroll by hand. */
@@ -58,23 +78,63 @@ class ChatFlowContent {
   private lastReportJson = "";
   private reportReason: ContentReason = "change";
   private historyTimer = 0;
+  private navPollTimer = 0;
+  /** True once the extension was reloaded under us; everything is stopped. */
+  private dead = false;
   private lastHistoryAt = 0;
   private lastHistoryJson = "";
 
   private nav = new InPageNavigator({
-    onSelect: (key) => this.jumpTo(key),
+    onSelect: (key) => void this.jumpToQuestion(key),
     onToggleBookmark: (key) => void this.toggleQuestionBookmark(key),
     onModeChange: (mode) => this.setMode(mode),
     onJumpToLatest: () => this.jumpToLatest(),
   });
 
-  constructor(private readonly adapter: PlatformAdapter) {}
+  /** Ask in place: ask about a passage without losing your place. */
+  private ask: AskInPlace;
+
+  constructor(private readonly adapter: PlatformAdapter) {
+    this.ask = new AskInPlace(this.askHost());
+  }
+
+  private askHost(): AskHost {
+    return {
+      adapter: this.adapter,
+      engine: () => this.engine,
+      conversationKey: () => this.conversationKey,
+      settings: () => this.settings,
+      mode: () => this.mode,
+      setMode: (mode) => this.setMode(mode),
+      questions: () => this.questions,
+      currentQuestionKey: () => this.currentQuestionKey(),
+      refresh: () => this.refresh(),
+      isLoaded: (key) => this.isLoaded(key),
+      reveal: (key, dir) => this.revealMessage(key, dir),
+      jumpToQuestion: (key) => this.jumpToQuestion(key),
+      notice: (text) => this.flashNotice(text),
+      bookmarkPassage: (key, anchor, label) => this.bookmarkPassage(key, anchor, label),
+      loadLinks: async () => {
+        const key = this.conversationKey;
+        if (!key || !this.alive()) return [];
+        return loadFollowUps(this.adapter.id, key);
+      },
+      saveLinks: (links) => {
+        const key = this.conversationKey;
+        if (!key || !this.alive()) return;
+        void saveFollowUps(this.adapter.id, key, links).catch(() => undefined);
+      },
+      linksChanged: () => this.nav.update({ followUps: this.ask.followUpInfo() }),
+      navigatorRect: () => this.nav.getPanelRect(),
+    };
+  }
 
   async start() {
     this.settings = await loadSettings();
     this.nav.mount();
     this.nav.update({ platformName: PLATFORM_NAMES[this.adapter.id], theme: this.settings.theme });
     this.nav.setVisible(this.settings.showInPageNavigator);
+    this.ask.start();
     onSettingsChanged((s) => this.onSettings(s));
     onBookmarksChanged((list) => {
       this.bookmarks = list;
@@ -106,6 +166,7 @@ class ChatFlowContent {
     this.settings = s;
     if (s.showInPageNavigator !== prev.showInPageNavigator) this.nav.setVisible(s.showInPageNavigator);
     if (s.theme !== prev.theme) this.nav.update({ theme: s.theme });
+    this.ask.onSettings(prev, s);
     if (this.engine && (s.anchorThresholdPx !== prev.anchorThresholdPx || s.userScrollIdleMs !== prev.userScrollIdleMs)) {
       // The engine reads these at creation: rebuild it, keeping the current mode.
       const mode = this.mode;
@@ -127,15 +188,45 @@ class ChatFlowContent {
     window.addEventListener("popstate", onMaybeNavigated);
     // Cheap safety net for history.pushState, which fires no event in an isolated world
     // when the Navigation API is unavailable. Compares one string; no DOM work.
-    if (!nav) window.setInterval(onMaybeNavigated, 1500);
+    if (!nav) this.navPollTimer = window.setInterval(onMaybeNavigated, 1500);
+  }
+
+  /** False (and shuts down) once the extension context is gone. */
+  private alive(): boolean {
+    if (this.dead) return false;
+    if (extensionContextAlive()) return true;
+    this.shutdown();
+    return false;
+  }
+
+  /** Stop every timer, observer and listener; leave the panel with a "refresh" notice. */
+  shutdown() {
+    if (this.dead) return;
+    this.dead = true;
+    this.retryTimers.forEach((t) => clearTimeout(t));
+    this.retryTimers = [];
+    for (const t of [this.reportTimer, this.historyTimer, this.noticeTimer]) window.clearTimeout(t);
+    window.clearInterval(this.navPollTimer);
+    document.removeEventListener("keydown", this.onKeyDown, true);
+    try {
+      this.detach();
+      this.ask.destroy();
+    } catch {
+      /* already half torn down */
+    }
+    this.pending = null;
+    this.notice = UPDATED_NOTICE;
+    this.nav.update({ questions: [], activeKey: null, notice: UPDATED_NOTICE, mode: this.mode, bookmarkedKeys: new Set() });
   }
 
   private scheduleAttach() {
+    if (!this.alive()) return;
     this.retryTimers.forEach((t) => clearTimeout(t));
     this.retryTimers = ATTACH_RETRIES.map((ms) => window.setTimeout(() => this.tryAttach(), ms));
   }
 
   private tryAttach(forceMode?: ReadingMode) {
+    if (!this.alive()) return;
     const detection = this.adapter.detectConversation();
     if (detection.status === "unsupported") {
       if (this.conversationKey !== null) this.detach();
@@ -156,6 +247,7 @@ class ChatFlowContent {
     }
 
     this.detach();
+    this.memory.reset();
     this.retryTimers.forEach((t) => clearTimeout(t));
     this.conversationKey = detection.conversationKey;
     this.engine = createScrollEngine({
@@ -174,6 +266,7 @@ class ChatFlowContent {
       this.refresh();
     });
     this.trackScroll();
+    this.ask.attach(detection.conversationKey);
     this.refresh();
     void this.loadPendingJump();
   }
@@ -186,6 +279,7 @@ class ChatFlowContent {
     this.engine?.destroy();
     this.engine = null;
     this.conversationKey = null;
+    this.ask.detach();
     this.followPaused = false;
     this.nav.update({ followPaused: false });
     this.scheduleReport("change");
@@ -194,11 +288,13 @@ class ChatFlowContent {
   // ---- state ---------------------------------------------------------------
 
   private refresh() {
-    this.questions = this.adapter.getMessages().filter((m) => m.role === "user");
+    this.questions = this.memory.merge(this.adapter.getMessages().filter((m) => m.role === "user"));
     this.followPaused = this.engine?.isFollowPaused() ?? false;
     this.readingKey = this.currentQuestionKey();
+    this.ask.onContentChanged();
     this.nav.update({
       questions: this.questions,
+      followUps: this.ask.followUpInfo(),
       mode: this.mode,
       notice: this.notice,
       activeKey: this.readingKey,
@@ -214,6 +310,9 @@ class ChatFlowContent {
     switch (e.type) {
       case "user-scroll-started":
         this.navigatedKey = null;
+        break;
+      case "user-scroll-ended":
+        this.ask.onUserScrollEnded();
         break;
       case "mode-changed":
         this.mode = e.mode;
@@ -269,12 +368,15 @@ class ChatFlowContent {
       rect.top +
       this.adapter.getTopInset() +
       readingLineOffset(rect.height, this.adapter.getTopInset(), this.adapter.getBottomInset());
+    // Only questions on the page have positions; remembered (unmounted) ones are skipped.
+    const onPage = new Set(this.adapter.getMessages().map((m) => m.key));
+    const mounted = this.questions.filter((q) => onPage.has(q.key));
     let lo = 0;
-    let hi = this.questions.length - 1;
-    let found: string | null = this.questions[0]?.key ?? null;
+    let hi = mounted.length - 1;
+    let found: string | null = mounted[0]?.key ?? null;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
-      const q = this.questions[mid]!;
+      const q = mounted[mid]!;
       const el = this.adapter.getMessageElement(q.key);
       if (!el) return found;
       if (el.getBoundingClientRect().top <= line) {
@@ -312,6 +414,7 @@ class ChatFlowContent {
   // ---- reporting to the service worker ----------------------------------------
 
   private scheduleReport(reason: ContentReason) {
+    if (this.dead) return;
     if (reason !== "change") this.reportReason = reason;
     if (this.reportTimer) return;
     const wait = Math.max(0, REPORT_MIN_INTERVAL_MS - (performance.now() - this.lastReportAt));
@@ -324,7 +427,16 @@ class ChatFlowContent {
       if (reason === "change" && json === this.lastReportJson) return;
       this.lastReportJson = json;
       this.lastReportAt = performance.now();
-      chrome.runtime.sendMessage({ kind: "content-report", reason, status, readingKey: this.readingKey }).catch(() => undefined);
+      if (!this.alive()) return;
+      try {
+        chrome.runtime
+          .sendMessage({ kind: "content-report", reason, status, readingKey: this.readingKey })
+          .catch((err: unknown) => {
+            if (isContextInvalidated(err)) this.shutdown();
+          });
+      } catch (err) {
+        if (isContextInvalidated(err)) this.shutdown();
+      }
     }, wait);
   }
 
@@ -333,6 +445,7 @@ class ChatFlowContent {
     const wait = Math.max(0, HISTORY_MIN_INTERVAL_MS - (Date.now() - this.lastHistoryAt));
     this.historyTimer = window.setTimeout(() => {
       this.historyTimer = 0;
+      if (!this.alive()) return;
       const key = this.conversationKey;
       if (!key || !this.settings.keepReadingHistory) return;
       const record = {
@@ -372,6 +485,12 @@ class ChatFlowContent {
     return done;
   }
 
+  /** The message is on the page with its content (not just a placeholder the provider keeps). */
+  private isLoaded(key: string): boolean {
+    const m = this.adapter.getMessages().find((x) => x.key === key);
+    return m !== undefined && !m.unloaded && this.adapter.getMessageElement(key) !== null;
+  }
+
   private jumpTo(key: string): boolean {
     if (!this.engine) return false;
     // Navigating is a deliberate move: drop out of Follow so we don't get pulled back down.
@@ -384,12 +503,84 @@ class ChatFlowContent {
     return true;
   }
 
+  /**
+   * Jump to a question, first bringing it back onto the page if the provider unmounted it:
+   * scroll toward it a screen at a time until it renders (virtualized transcripts).
+   */
+  private async jumpToQuestion(key: string): Promise<boolean> {
+    const token = ++this.revealToken;
+    if (this.isLoaded(key)) return this.jumpTo(key);
+    const target = this.questions.findIndex((q) => q.key === key);
+    if (target < 0 || !this.engine) return false;
+    const onPage = new Set(this.adapter.getMessages().map((m) => m.key));
+    const firstMounted = this.questions.findIndex((q) => onPage.has(q.key));
+    const dir = firstMounted >= 0 && target < firstMounted ? -1 : 1;
+
+    // Our scrolling must not look like drift to Reading Lock, nor be followed by Follow.
+    if (this.mode === "follow") this.setMode("manual");
+    const locked = this.mode === "lock";
+    if (locked) this.engine.setMode("manual");
+    const found = await this.revealMessage(key, dir, token);
+    if (token !== this.revealToken || this.dead) return false;
+    // A placeholder the page didn't render in time is still where the question is: go there.
+    const ok = (found || this.adapter.getMessageElement(key) !== null) && this.jumpTo(key);
+    if (locked) this.setMode("lock"); // re-anchor at the destination; the pause flipped the mode
+    return ok;
+  }
+
+  /**
+   * Scroll a screen at a time in `dir` until the provider renders `key`. When it never appears
+   * (deleted, or the page stopped rendering it) the reader is put back where they were.
+   * Callers pause Reading Lock and Follow first.
+   */
+  private async revealMessage(key: string, dir: 1 | -1, token = ++this.revealToken): Promise<boolean> {
+    if (this.isLoaded(key)) return true;
+    const container = this.adapter.getScrollContainer();
+    if (!container) return false;
+    const isDoc = container === document.scrollingElement;
+    const startTop = container.scrollTop;
+
+    // The page keeps a placeholder where the message goes (claude.ai): scroll it into view and
+    // wait for the page to render it there.
+    const slot = this.adapter.getMessageElement(key);
+    if (slot) {
+      const viewTop = isDoc ? 0 : container.getBoundingClientRect().top;
+      const delta = slot.getBoundingClientRect().top - viewTop - this.adapter.getTopInset();
+      if (isDoc) window.scrollBy(0, delta);
+      else container.scrollTop = startTop + delta;
+      const deadline = performance.now() + REVEAL_LOAD_MS;
+      while (performance.now() < deadline && token === this.revealToken && !this.dead) {
+        await new Promise((r) => window.setTimeout(r, REVEAL_POLL_MS));
+        if (this.isLoaded(key)) return true;
+      }
+      if (token !== this.revealToken || this.dead) return false;
+      if (isDoc) window.scrollTo(0, startTop);
+      else container.scrollTop = startTop;
+      return false;
+    }
+
+    const deadline = performance.now() + REVEAL_MAX_MS;
+    while (performance.now() < deadline && token === this.revealToken && !this.dead) {
+      const before = container.scrollTop;
+      const step = dir * Math.max(200, (isDoc ? window.innerHeight : container.clientHeight) * REVEAL_STEP_FRACTION);
+      if (isDoc) window.scrollBy(0, step);
+      else container.scrollTop = before + step;
+      await new Promise((r) => window.setTimeout(r, REVEAL_SETTLE_MS));
+      if (this.adapter.getMessageElement(key)) return true;
+      if (Math.abs(container.scrollTop - before) < 1) break; // reached the top/bottom
+    }
+    if (token !== this.revealToken || this.dead) return false;
+    if (isDoc) window.scrollTo(0, startTop);
+    else container.scrollTop = startTop;
+    return false;
+  }
+
   private step(delta: 1 | -1) {
     if (this.questions.length === 0) return;
     const current = this.currentQuestionKey();
     const idx = current ? this.questions.findIndex((q) => q.key === current) : -1;
     const next = this.questions[Math.max(0, Math.min(this.questions.length - 1, idx + delta))];
-    if (next) this.jumpTo(next.key);
+    if (next) void this.jumpToQuestion(next.key);
   }
 
   // ---- bookmarks -----------------------------------------------------------
@@ -424,6 +615,7 @@ class ChatFlowContent {
   }
 
   private async toggleQuestionBookmark(key: string) {
+    if (!this.alive()) return;
     if (this.conversationKey === null) return;
     const existing = this.bookmarksHere().find((b) => b.kind === "question" && b.messageKey === key);
     if (existing) {
@@ -463,6 +655,28 @@ class ChatFlowContent {
     return bookmark;
   }
 
+  /** Bookmark a passage chosen with the Ask in place toolbar (☆). */
+  private async bookmarkPassage(
+    messageKey: string,
+    anchor: { blockIndex?: number; textFingerprint?: string },
+    label: string,
+  ): Promise<void> {
+    if (!this.alive() || this.conversationKey === null) return;
+    const message = this.adapter.getMessages().find((m) => m.key === messageKey);
+    const saved = await addBookmark({
+      ...this.baseBookmark(messageKey),
+      kind: anchor.blockIndex !== undefined ? "anchor" : message?.role === "user" ? "question" : "answer",
+      label: excerpt(label) || this.messageExcerpt(messageKey),
+      anchor: {
+        blockIndex: anchor.blockIndex,
+        textFingerprint: anchor.textFingerprint,
+        viewportOffset: 0,
+        messageOrdinal: message?.ordinal,
+      },
+    });
+    this.flashNotice(saved ? "Passage bookmarked" : "Bookmark limit reached");
+  }
+
   /** Jump to a bookmark in the current conversation, falling back by message ordinal. */
   private performBookmarkJump(b: Bookmark): JumpOutcome {
     if (this.adapter.getMessageElement(b.messageKey) && this.jumpTo(b.messageKey)) return "exact";
@@ -486,6 +700,7 @@ class ChatFlowContent {
 
   /** Runs after attach and on content changes until the destination renders or we give up. */
   private async tryPendingJump() {
+    if (!this.alive()) return;
     const p = this.pending;
     if (!p || !this.engine) return;
     if (p.jump.conversationKey !== this.conversationKey) return;
@@ -535,7 +750,7 @@ class ChatFlowContent {
         return ok(this.status());
       case "JUMP_TO_MESSAGE":
         if (needEngine) return needEngine;
-        return this.jumpTo(cmd.messageKey) ? ok(this.status()) : fail("not-found", "Message not found");
+        return (await this.jumpToQuestion(cmd.messageKey)) ? ok(this.status()) : fail("not-found", "Message not found");
       case "GET_CONVERSATION_INDEX":
         return ok(this.conversationIndex());
       case "BOOKMARK_CURRENT": {
@@ -553,7 +768,8 @@ class ChatFlowContent {
         return this.performBookmarkJump(b) === "missing" ? fail("not-found", CHANGED_DESTINATION) : ok(this.status());
       }
       case "FOCUS_COMPOSER": {
-        // Focus only. ChatFlow never types into or submits the provider's composer.
+        // Focus only. ChatFlow never submits: Ask in place may place a quoted draft in the
+        // composer (draft.ts), but sending is always the user's own action.
         const composer = this.adapter.getComposer();
         if (!composer) return fail("unsupported", "The message box could not be identified safely");
         composer.focus();
@@ -576,7 +792,7 @@ class ChatFlowContent {
       questions: this.questions.slice(0, 5000).map((q) => ({
         key: q.key.slice(0, 200),
         ordinal: q.ordinal,
-        label: (q.label ?? "").slice(0, 160),
+        label: (q.label ? displayLabel(q.label) : q.unloaded ? NOT_LOADED : "").slice(0, 160),
       })),
       activeKey: this.currentQuestionKey(),
     };
@@ -599,8 +815,16 @@ class ChatFlowContent {
     };
   }
 
-  /** Alt/Option+Shift+Up/Down for previous/next question. Ignored while typing anywhere. */
+  /**
+   * Alt/Option+Shift+Up/Down for previous/next question; Ask in place adds Alt+Shift+A (ask about
+   * the paragraph you're reading) and Alt+Shift+Backspace (back to your place). Ignored while typing.
+   */
   private onKeyDown = (e: KeyboardEvent) => {
+    if (this.ask.handleKey(e)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey) return;
     if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
     if (isEditable(e.target)) return;
@@ -627,4 +851,21 @@ function highlight(el: HTMLElement | null) {
 }
 
 const adapter = selectAdapter(location.href);
-if (adapter) void new ChatFlowContent(adapter).start();
+if (adapter) {
+  const content = new ChatFlowContent(adapter);
+  // Any chrome.* promise that rejects because the extension was reloaded: stop, and don't let it
+  // reach the page's console as an uncaught error.
+  window.addEventListener("unhandledrejection", (e) => {
+    if (!isContextInvalidated(e.reason)) return;
+    e.preventDefault();
+    content.shutdown();
+  });
+  window.addEventListener("error", (e) => {
+    if (!isContextInvalidated(e.error ?? e.message)) return;
+    e.preventDefault();
+    content.shutdown();
+  });
+  content.start().catch((err: unknown) => {
+    if (isContextInvalidated(err)) content.shutdown();
+  });
+}

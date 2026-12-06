@@ -1,5 +1,28 @@
 # Changelog
 
+## Extension 0.2.0 (unreleased, 2026-12-06): Ask in place
+
+Ask about any passage without losing your place. Design and research: the Ask in place proposal (https://claude.ai/artifact/EvkumA3psdUNaZBfn4YkKA, private to its owner).
+
+- **Point:** select text in an answer and a toolbar appears under it: Ask about this, Simpler, Example, ☆ (bookmark the passage). Alt+Shift+A asks about the paragraph at your reading position; so does the context strip's button.
+- **Ask:** ChatFlow quotes the passage (`> …`, up to 300 characters) in the site's own chat box and focuses it. It never presses Send. If the box can't be filled, the quote is copied to the clipboard and you're told.
+- **Hold:** asking turns on Reading Lock at your place, so the page's jump to the bottom on Send and the streaming answer don't move you. A pill shows "Holding your place", then "Answering your follow-up", then "Follow-up answered" with **Read ↓**. Focusing or typing in the chat box while scrolled up holds too (the site's own quote button, or typing directly); leaving it empty lets go. × stops holding.
+- **Return:** Read goes to the follow-up; **Back to your place** (chip or Alt+Shift+Backspace) returns to the exact paragraph, flashes it, and restores the mode you were in (Follow resumes paused, without jumping to the bottom). Pins stack, so a follow-up of a follow-up unwinds one level at a time.
+- **Links:** follow-ups are nested in the question list ("↳ 5 · from Q2 · ¶4"); the paragraph shows a count badge and the follow-up shows "↖ from Q2 · ¶4", both clickable. Links are saved locally (keys and short hashes only, no text; 100 per conversation, 200 conversations) and included in export and delete-all.
+- **Context strip:** while the question is scrolled off the top, a slim bar shows "Reading answer to Q3 'label' · paragraph 2 of 6".
+- **Labels:** a question that starts with a `> quote` is labelled by your own words first, then the quote.
+- **Options:** new "Ask in place" section with three switches (toolbar, hold my place, context strip); the shortcut list shows Alt+Shift+A and Alt+Shift+Backspace.
+- **Core:** `ScrollEngine.restoreAnchor(anchor, mode?)`.
+- **Tests:** unit tests for drafts, follow-up tracking, storage, labels and `restoreAnchor`; `tests/extension-e2e/ask-in-place.spec.ts` on a page that auto-scrolls on send.
+- **Claude (adapter 0.2.0):** works with claude.ai's current page, checked live on 2026-12-06 (signed in). It now finds the conversation when the page has more than one `<main>`, lists every question of a virtualized transcript (questions the page hasn't rendered show "(not loaded yet)" until seen once), jumps to an unrendered question by scrolling its placeholder into view, measures the header laid over the conversation, skips the thinking status and message actions when reading, and notices when streaming ends by an attribute change. New fixture `claude/transcript-conversation.html` and e2e `claude-virtualized.spec.ts`.
+- **Gemini (adapter 0.2.0):** works with gemini.google.com's current page, checked live on 2026-12-06 (signed in). It used to pick the side nav's conversation list (also an `<infinite-scroller>`, first in the page) and report "Conversation layout not recognised". It now takes the chat history that holds messages, uses the chat's own scroller before the chat overflows, treats the dictation (mic) button as idle, and falls back to the tab title for the conversation title. New fixture `gemini/chat-window-2026-12.html`.
+- **Ask in place on Gemini:** two fixes, found on the live site (2026-12-06).
+  - Gemini's chat box trims the end of pasted text, so the blank line after the quote was dropped and your words ran onto the quote line ("> …managwhat is this"). The draft now ends with a non-breaking space that survives the trim and is deleted right after, leaving the caret on its own line. Checked live in signed-out Gemini (nothing sent).
+  - A turn you just sent has no id until Gemini starts replying, then gets one, so its key changes. The follow-up was linked to the first key and stopped nesting ("↳ from Qn" missing, Read ↓ lost). Links made in the last 5 minutes now move to the new key when the follow-up's place (right after the question before it) holds a new question. The Gemini adapter also re-reads on `id` changes, no longer shows "limited support" for that moment, and keeps line breaks in question labels (Gemini renders one `<p>` per line).
+  - Follow-ups asked before this fix stay unlinked. New e2e `ask-in-place-gemini.spec.ts` (fails without the re-key).
+- **Popup:** on a supported site where ChatFlow isn't running yet (the tab was open when ChatFlow was installed, updated or reloaded), the popup says "Refresh to start ChatFlow" and offers a **Refresh this page** button, instead of "Not on a supported site".
+- **Checked live:** on signed-out chatgpt.com (2026-12-06) the chat box is a `<textarea>`; the draft lands and ChatGPT shows its Send button; nothing was sent. On signed-out Gemini (2026-12-06) the Quill chat box keeps a trailing non-breaking space through its paste trim, and deleting it leaves the caret on the empty line after the quote; nothing was sent. The signed-in rich editors (ProseMirror on ChatGPT and Claude) and Gemini's re-keying of a new turn are tested only on stand-in pages.
+
 ## 0.1.0 (unreleased, 2026-12-06)
 
 First end-to-end build. Unsigned installers; no selector verified on live sites.

@@ -10,12 +10,20 @@ const here = dirname(fileURLToPath(import.meta.url));
 const extensionPath = resolve(here, "../../apps/extension/dist");
 const fixture = (name: string) => readFileSync(resolve(here, "../adapter-fixtures", name), "utf8");
 
-const PLATFORMS = [
+const PLATFORMS: readonly { id: string; name?: string; url: string; file: string }[] = [
   { id: "chatgpt", url: "https://chatgpt.com/c/11111111-aaaa-bbbb-cccc-000000000001", file: "chatgpt/normal-conversation.html" },
+  // ChatGPT's newer web app layout (document scrolls, li[data-message-role]); recorded 2026-12-06.
+  // Signed-in ChatGPT app shell: inner scroller, hidden copy of the previous chat; recorded 2026-12-06.
+  { id: "chatgpt", name: "chatgpt (signed-in app shell)", url: "https://chatgpt.com/c/6b12fd8e-7cdc-83ec-af83-1c6b03c31454", file: "chatgpt/app-shell-conversation.html" },
+  { id: "chatgpt", name: "chatgpt (new layout)", url: "https://chatgpt.com/uc/6b1564ec-da88-83ea-8ad6-4d415d4c688e", file: "chatgpt/octane-conversation.html" },
   { id: "claude", url: "https://claude.ai/chat/22222222-aaaa-bbbb-cccc-000000000002", file: "claude/normal-conversation.html" },
+  // claude.ai transcript layout (virtualized slots, two <main>s); structure recorded 2026-12-06.
+  { id: "claude", name: "claude (transcript layout)", url: "https://claude.ai/chat/33333333-aaaa-bbbb-cccc-000000000003", file: "claude/transcript-conversation.html" },
   { id: "gemini", url: "https://gemini.google.com/app/3f2a9c1d7e8b4a60", file: "gemini/normal-conversation.html" },
+  // Gemini's 2026-12 page (side nav list is also an <infinite-scroller>); structure recorded 2026-12-06.
+  { id: "gemini", name: "gemini (2026-12 page)", url: "https://gemini.google.com/app/cc7047985294bb55", file: "gemini/chat-window-2026-12.html" },
   { id: "notebooklm", url: "https://notebooklm.google.com/notebook/4a4a4a4a-bbbb-cccc-dddd-eeeeeeeeeeee", file: "notebooklm/normal-conversation.html" },
-] as const;
+];
 
 function page(body: string): string {
   return `<!doctype html><html><head><title>Fixture</title><style>
@@ -47,9 +55,9 @@ test.beforeAll(async () => {
     viewport: { width: 1100, height: 800 },
     args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
   });
+  // One route per page URL (two ChatGPT layouts share a host).
   for (const p of PLATFORMS) {
-    const host = new URL(p.url).origin;
-    await context.route(`${host}/**`, (route) =>
+    await context.route(p.url, (route) =>
       route.fulfill({ status: 200, contentType: "text/html", body: page(fixture(p.file)) }),
     );
   }
@@ -64,7 +72,7 @@ test.afterAll(async () => {
 });
 
 for (const p of PLATFORMS) {
-  test(`${p.id}: the right adapter attaches and lists the questions`, async () => {
+  test(`${p.name ?? p.id}: the right adapter attaches and lists the questions`, async () => {
     await tab.goto(p.url);
     await tab.bringToFront();
     await expect
@@ -84,6 +92,8 @@ for (const p of PLATFORMS) {
     for (const q of index.questions) expect(q.label.length).toBeLessThanOrEqual(160);
     // NotebookLM: text from the sources/studio panes must never be treated as chat.
     expect(JSON.stringify(index)).not.toContain("DECOY");
+    // ChatGPT app shell: the hidden copy of the previous chat must never be listed.
+    expect(JSON.stringify(index)).not.toContain("HIDDEN-CHAT");
 
     // Navigation and modes work through the same adapter.
     const jump = await send({ type: "JUMP_TO_MESSAGE", messageKey: index.questions[0]!.key });

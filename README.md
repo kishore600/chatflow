@@ -2,12 +2,12 @@
 
 Stay in the conversation. Never lose your place.
 
-ChatFlow keeps your reading position in long AI conversations. A Chrome extension adds Reading Lock, Follow Latest and a question navigator to ChatGPT, Claude, Gemini and NotebookLM. An optional desktop companion (Windows/macOS) adds a floating panel, tray/menu bar control, global shortcuts and a bookmarks view. No API keys, no accounts, and ChatFlow never submits messages.
+ChatFlow keeps your reading position in long AI conversations. A Chrome extension adds Reading Lock, Follow Latest, a question navigator and Ask in place (ask about a passage without losing your place) to ChatGPT, Claude, Gemini and NotebookLM. An optional desktop companion (Windows/macOS) adds a floating panel, tray/menu bar control, global shortcuts and a bookmarks view. No API keys, no accounts, and ChatFlow never submits messages.
 
-## Status: 0.1.0 (pre-release)
+## Status: extension 0.2.0, desktop 0.1.0 (pre-release)
 
 - Built and tested: extension for four sites, desktop companion, pairing (mutual HMAC-SHA256, 12-character code, no secret sent over the socket), bookmarks, history, export/delete, packaging.
-- Tests: 504 unit (21 files), 10 scroll e2e, 13 extension e2e, 12 desktop e2e, 2 packaged smoke. See [docs/TESTING.md](docs/TESTING.md).
+- Tests: 547 unit (24 files), 10 scroll e2e, 20 extension e2e, 12 desktop e2e, 2 packaged smoke. See [docs/TESTING.md](docs/TESTING.md).
 - **Not verified against the live sites.** Selectors for ChatGPT, Claude, Gemini and NotebookLM are tested only against synthetic fixtures. Expect some breakage until the manual live-site checks in [docs/RELEASE.md](docs/RELEASE.md) are done.
 - **Builds are not Developer-ID signed** (mac builds are ad-hoc signed so the hardened Electron binary runs). macOS shows a Gatekeeper warning; Windows shows SmartScreen. See [docs/INSTALL.md](docs/INSTALL.md).
 - The Windows installer was built on macOS and has not been run on Windows.
@@ -21,7 +21,7 @@ Details: [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md), [docs/PLATFORM-COMPAT
 Full steps in [docs/INSTALL.md](docs/INSTALL.md).
 
 1. **Desktop app (optional).** Open the installer from `apps/desktop/release/` (`ChatFlow-0.1.0-mac-arm64.dmg`, `-mac-x64.dmg`, or `ChatFlow-0.1.0-win-setup-x64.exe` / `-arm64.exe`). Approve the unsigned-app warning. (Re-pair if you paired with an earlier build; old pairings are not carried over.)
-2. **Extension.** Unzip `release/ChatFlow-extension-0.1.0.zip` (or use `apps/extension/dist`), open `chrome://extensions`, enable Developer mode, **Load unpacked**.
+2. **Extension.** Unzip `release/ChatFlow-extension-0.2.0.zip` (or use `apps/extension/dist`), open `chrome://extensions`, enable Developer mode, **Load unpacked**.
 3. **Pair.** In the desktop app click **Pair**, then enter the 12-character code in the extension popup (**Connect desktop**). The code is valid for 5 minutes.
 4. Open a conversation on a supported site. Use the popup, the in-page navigator or the shortcuts below.
 

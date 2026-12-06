@@ -30,7 +30,11 @@
       <span id="status" class="status" role="status">Checking…</span>
     </header>
     <main>
-      <p id="unsupported" class="hint" hidden>Open a conversation on ChatGPT, Claude, Gemini or NotebookLM to use ChatFlow. No API keys or sign-in needed.</p>
+      <p id="unsupported" class="hint" hidden>Open a conversation on ChatGPT, Claude, Gemini or NotebookLM to use ChatFlow. No API keys or sign-in needed. Already on one of these sites? Refresh the page.</p>
+      <div id="stale" hidden>
+        <p class="hint">ChatFlow isn't running in this tab yet. This happens after ChatFlow is installed, updated or reloaded while the tab was open.</p>
+        <button id="refresh-tab">Refresh this page</button>
+      </div>
       <section id="controls" hidden style="all: unset; display: block">
         <div class="modes" role="group" aria-label="Reading mode">
           <button data-mode="lock" aria-pressed="false" title="Alt+Shift+L">Reading Lock</button>

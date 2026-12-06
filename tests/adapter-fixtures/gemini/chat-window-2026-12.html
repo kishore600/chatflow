@@ -1,0 +1,78 @@
+<!-- Synthetic fixture: structure recorded from gemini.google.com's signed-in conversation page on
+     2026-12-06 (element names, ids, attributes and nesting only; all text is made up). The side nav's
+     conversation list is also an <infinite-scroller> and comes first in the page. -->
+<chat-app-orchestrator id="app-root">
+  <chat-app>
+    <main class="chat-app">
+      <side-navigation-v2>
+        <bard-sidenav>
+          <infinite-scroller id="side-list" class="conversations-scroller">
+            <conversations-list>
+              <div class="conversation"><span class="conversation-title">Another chat</span></div>
+            </conversations-list>
+          </infinite-scroller>
+        </bard-sidenav>
+      </side-navigation-v2>
+      <bard-sidenav-content>
+        <div class="content-wrapper">
+          <div id="xap-skip-link-target" class="main-content">
+            <div class="content-container">
+              <chat-window>
+                <div class="xap-uploader-dropzone chat-container">
+                  <chat-window-content>
+                    <div id="chat-history" class="chat-history-scroll-container">
+                      <infinite-scroller id="scroller" data-test-id="chat-history-container" class="chat-history" style="overflow-y: scroll">
+                        <div id="c87bf8bc7829f0a9" class="conversation-container message-actions-hover-boundary">
+                          <user-query>
+                            <span class="user-query-container">
+                              <user-query-content class="user-query-container">
+                                <div class="user-query-container">
+                                  <div id="user-query-content-0" class="query-content">
+                                    <div class="query-bubble-anchor"><span class="user-query-bubble-with-background"><span class="horizontal-container">
+                                      <div class="query-text"><span class="cdk-visually-hidden">You said</span><p class="query-text-line"><span>Is this   thing on?</span></p></div>
+                                    </span></span></div>
+                                  </div>
+                                </div>
+                              </user-query-content>
+                            </span>
+                          </user-query>
+                          <model-response>
+                            <div>
+                              <response-container>
+                                <div class="response-container response-container-with-gpi">
+                                  <div class="presented-response-container"><div class="response-container-content"><div class="response-content">
+                                    <model-response-content><div class="collapsible-content-wrapper"><div class="container">
+                                      <message-content id="message-content-id-r_c87bf8bc7">
+                                        <div id="model-response-message-content" class="markdown markdown-main-panel">
+                                          <p data-path-to-node="0">Loud and clear.</p>
+                                          <p data-path-to-node="1">What should we try next?</p>
+                                        </div>
+                                      </message-content>
+                                    </div></div></model-response-content>
+                                  </div></div></div>
+                                  <message-actions><button aria-label="Copy"><p>Copy</p></button></message-actions>
+                                </div>
+                              </response-container>
+                            </div>
+                          </model-response>
+                        </div>
+                      </infinite-scroller>
+                    </div>
+                  </chat-window-content>
+                  <input-container class="input-gradient" style="position: absolute">
+                    <div class="input-area-container">
+                      <input-area-v2>
+                        <rich-textarea><div class="ql-editor ql-blank textarea new-input-ui" contenteditable="true" role="textbox"><p><br></p></div></rich-textarea>
+                        <speech-dictation-mic-button><button aria-label="Dictate (⌘⇧D)">mic</button></speech-dictation-mic-button>
+                      </input-area-v2>
+                    </div>
+                  </input-container>
+                </div>
+              </chat-window>
+            </div>
+          </div>
+        </div>
+      </bard-sidenav-content>
+    </main>
+  </chat-app>
+</chat-app-orchestrator>

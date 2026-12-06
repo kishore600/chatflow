@@ -1,11 +1,10 @@
 /**
  * Every Gemini-specific selector and URL pattern lives here (spec §10).
  *
- * UNVERIFIED: none of these have been checked against the live site (no login
- * available). They reflect Gemini web's Angular DOM as commonly observed in
- * 2025-2026. Prefer custom element tag names and aria/data attributes over
- * generated classes. Entries flagged LEAST CERTAIN are guesses.
- * Bump ADAPTER_VERSION in adapter.ts whenever anything here changes.
+ * Checked against the live site (signed in, Workspace account) on 2026-12-06: the conversation,
+ * message elements, container ids, answer body and composer below match. Entries flagged
+ * LEAST CERTAIN were not seen live. Prefer custom element tag names and aria/data attributes over
+ * generated classes. Bump ADAPTER_VERSION in adapter.ts whenever anything here changes.
  */
 
 export const HOSTS: readonly string[] = ["gemini.google.com"];
@@ -34,8 +33,14 @@ export const HIDDEN_TEXT = ".cdk-visually-hidden, .visually-hidden";
 /** Rendered answer body inside model-response. */
 export const ANSWER_BODY: readonly string[] = ["message-content", ".markdown"];
 
-/** Chat history root used to scope queries and the MutationObserver (narrowest first). */
+/**
+ * Chat history root used to scope queries and the MutationObserver, in priority order. The side
+ * nav's conversation list is also an <infinite-scroller> and comes first in the page (2026-12), so
+ * the adapter takes the first candidate that holds messages, else the first one found.
+ */
 export const THREAD_ROOTS: readonly string[] = [
+  '[data-test-id="chat-history-container"]',
+  "#chat-history",
   "infinite-scroller",
   ".chat-history",
   "chat-window",
@@ -43,14 +48,28 @@ export const THREAD_ROOTS: readonly string[] = [
   '[role="main"]',
 ];
 
+/**
+ * The conversation's own scroller (overflow-y: scroll), used even before the chat overflows it.
+ * Live 2026-12: <infinite-scroller data-test-id="chat-history-container" class="chat-history">.
+ */
+export const SCROLLERS: readonly string[] = [
+  'infinite-scroller[data-test-id="chat-history-container"]',
+  "infinite-scroller.chat-history",
+];
+
+/** document.title fallback for the title: strip this suffix, ignore the bare product name. */
+export const TITLE_SUFFIX = /\s*[-|–—]\s*(?:Google\s+)?Gemini\s*$/i;
+export const PRODUCT_TITLE = /^(?:google\s+)?gemini$/i;
+
 /** Streaming: stop button anywhere, or a busy marker inside the LAST model response. */
 export const STOP_BUTTON = 'button[aria-label*="Stop"], button.stop, .send-button.stop';
 /** LEAST CERTAIN: pending/loading markers inside the last model-response. */
 export const PENDING_IN_RESPONSE = '[aria-busy="true"], .pending-response, .response-container.pending, mat-progress-bar';
-/** Idle: send (or mic when empty) button. */
+/** Idle: send button, or the dictation (mic) button shown while the box is empty (live 2026-12). */
 export const SEND_BUTTON: readonly string[] = [
   'button[aria-label*="Send"]',
   ".send-button:not(.stop)",
+  "speech-dictation-mic-button",
   'button[aria-label*="Microphone"]',
 ];
 

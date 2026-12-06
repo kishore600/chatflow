@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PlatformAdapter } from "@chatflow/adapter-contracts";
 import { ADAPTER_FACTORIES, listAdapterInfo, selectAdapter, type AdapterFactory } from "./registry";
+import { isSupportedPageUrl } from "./origins";
 
 const fake = (id: PlatformAdapter["id"], host: string): AdapterFactory => () =>
   ({ id, version: "t", matches: (u: URL) => u.hostname === host }) as unknown as PlatformAdapter;
@@ -41,5 +42,29 @@ describe("real adapters", () => {
 
   it("lists id and version for every platform", () => {
     expect(listAdapterInfo().map((a) => a.id).sort()).toEqual(["chatgpt", "claude", "gemini", "notebooklm"]);
+  });
+});
+
+describe("isSupportedPageUrl", () => {
+  it("accepts the content script's sites, any path or query", () => {
+    for (const u of [
+      "https://claude.ai/chat/b9d0?artifact=fc9b",
+      "https://chatgpt.com/",
+      "https://chat.openai.com/c/1",
+      "https://gemini.google.com/app/1",
+      "https://notebooklm.google.com/notebook/1",
+    ])
+      expect(isSupportedPageUrl(u)).toBe(true);
+  });
+  it("rejects other sites, lookalikes, other schemes and missing urls", () => {
+    for (const u of [
+      "https://claude.ai.evil.example/chat/1",
+      "http://claude.ai/chat/1",
+      "https://www.google.com/",
+      "chrome://extensions/",
+      "not a url",
+      undefined,
+    ])
+      expect(isSupportedPageUrl(u)).toBe(false);
   });
 });

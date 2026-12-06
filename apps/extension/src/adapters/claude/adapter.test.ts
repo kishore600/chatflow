@@ -3,6 +3,7 @@ import normal from "../../../../../tests/adapter-fixtures/claude/normal-conversa
 import streaming from "../../../../../tests/adapter-fixtures/claude/streaming.html?raw";
 import home from "../../../../../tests/adapter-fixtures/claude/no-conversation.html?raw";
 import changed from "../../../../../tests/adapter-fixtures/claude/changed-layout.html?raw";
+import transcript from "../../../../../tests/adapter-fixtures/claude/transcript-conversation.html?raw";
 import { createClaudeAdapter } from "./index";
 
 const load = (html: string, path = "/chat/abc-123", title = "") => {
@@ -33,7 +34,7 @@ describe("matches", () => {
   it("accepts claude.ai", () => {
     expect(a.matches(new URL("https://claude.ai/chat/x"))).toBe(true);
     expect(a.id).toBe("claude");
-    expect(a.version).toBe("0.1.0");
+    expect(a.version).toBe("0.2.0");
   });
   it("rejects other hosts", () => {
     expect(a.matches(new URL("https://chatgpt.com/c/x"))).toBe(false);
@@ -296,7 +297,7 @@ describe("health", () => {
     stubScroller(document.querySelector<HTMLElement>("#scroller")!);
     expect(createClaudeAdapter().health()).toEqual({
       adapterId: "claude",
-      adapterVersion: "0.1.0",
+      adapterVersion: "0.2.0",
       status: "ready",
       issues: ["no provider message ids; using derived/positional keys"],
     });
@@ -386,5 +387,139 @@ describe("observeChanges", () => {
     await flush();
     vi.advanceTimersByTime(300);
     expect(cb).not.toHaveBeenCalled();
+  });
+});
+
+describe("transcript layout (claude.ai, recorded 2026-12-06)", () => {
+  const CHAT = "/chat/33333333-aaaa-bbbb-cccc-000000000003";
+  const sizer = () => document.querySelector<HTMLElement>("#sizer")!;
+  const brief = (a: ReturnType<typeof createClaudeAdapter>) =>
+    a
+      .getMessages()
+      .map((m) => `${m.ordinal}${m.role[0]}${m.unloaded ? "~" : ""}${m.label ? "L" : ""}`)
+      .join(" ");
+
+  /** Swap a rendered row for an empty placeholder, as the page does when it scrolls away. */
+  const unrender = (index: number) => {
+    const row = sizer().children[index] as HTMLElement;
+    for (const a of Array.from(row.attributes)) row.removeAttribute(a.name);
+    row.replaceChildren();
+    row.style.height = "200px";
+  };
+
+  it("lists every message slot, rendered or not, in order with roles by alternation", () => {
+    load(transcript, CHAT, "Layout questions - Claude");
+    const a = createClaudeAdapter();
+    expect(brief(a)).toBe("0u~ 1a~ 2u~ 3a~ 4uL 5a 6uL 7a");
+    const msgs = a.getMessages();
+    expect(msgs.map((m) => m.key)).toEqual([0, 1, 2, 3, 4, 5, 6, 7].map((i) => `msg-${i}`));
+    expect(msgs.every((m) => m.keyConfidence === "positional")).toBe(true);
+    expect(msgs[4]).toMatchObject({ label: "When should I use grid instead of flexbox?", providerMessageId: "u-0004" });
+    expect(msgs[6]!.label).toBe("And subgrid? \u201cGrid is for two-dimensional layouts.\u201d");
+    expect(msgs[0]).not.toHaveProperty("label");
+  });
+
+  it("is ready, keyed by the /chat/ id, and ignores the empty first <main>", () => {
+    load(transcript, CHAT, "Layout questions - Claude");
+    const r = createClaudeAdapter().detectConversation();
+    expect(r).toMatchObject({
+      status: "ready",
+      conversationKey: "33333333-aaaa-bbbb-cccc-000000000003",
+      title: "Layout questions",
+      issues: ["message keys are transcript positions"],
+    });
+  });
+
+  it("older layout inside a second <main> is still found", () => {
+    load(`<main class="frame"></main>${normal}`, "/chat/abc-123");
+    expect(createClaudeAdapter().getMessages()).toHaveLength(4);
+  });
+
+  it("the element of a placeholder is its slot; the same element once rendered", () => {
+    load(transcript, CHAT);
+    const a = createClaudeAdapter();
+    expect(a.getMessageElement("msg-2")).toBe(sizer().children[2]);
+    expect(a.getMessageElement("msg-5")).toBe(sizer().children[5]);
+    expect(a.getMessageElement("msg-8")).toBeNull(); // the trailing "rows waiting" marker is not a message
+  });
+
+  it("remembers what a row showed after the page swaps it for a placeholder", () => {
+    load(transcript, CHAT);
+    const a = createClaudeAdapter();
+    a.getMessages();
+    unrender(4);
+    unrender(5);
+    expect(brief(a)).toBe("0u~ 1a~ 2u~ 3a~ 4u~L 5a~ 6uL 7a");
+    expect(a.getMessages()[4]!.label).toBe("When should I use grid instead of flexbox?");
+  });
+
+  it("forgets remembered rows in another conversation", () => {
+    load(transcript, CHAT);
+    const a = createClaudeAdapter();
+    a.getMessages();
+    window.history.pushState({}, "", "/chat/another-one");
+    unrender(4);
+    expect(a.getMessages()[4]).not.toHaveProperty("label");
+  });
+
+  it("skips placeholders when roles don't alternate or rows are out of place", () => {
+    load(transcript, CHAT);
+    sizer().children[5]!.querySelector("article")!.setAttribute("data-perf-row", "human");
+    expect(brief(createClaudeAdapter())).toBe("4uL 5u 6uL 7a");
+
+    load(transcript, CHAT);
+    sizer().children[0]!.remove(); // rendered rows no longer sit at their data-index
+    expect(brief(createClaudeAdapter())).toBe("4uL 5a 6uL 7a");
+  });
+
+  it("uses the column's scroller even before the chat overflows it", () => {
+    load(transcript, CHAT);
+    const scroller = document.querySelector<HTMLElement>("#scroller")!;
+    scroller.style.overflowY = "auto";
+    expect(createClaudeAdapter().getScrollContainer()).toBe(scroller);
+  });
+
+  it("top inset from the header laid over the column, not from one beside it", () => {
+    load(transcript, CHAT);
+    const scroller = document.querySelector<HTMLElement>("#scroller")!;
+    scroller.style.overflowY = "auto";
+    const box = (top: number, bottom: number, left: number, right: number) =>
+      ({ ...rect(top, bottom), left, right, width: right - left }) as DOMRect;
+    scroller.getBoundingClientRect = () => box(0, 760, 288, 1500);
+    const header = document.querySelector<HTMLElement>("#chat-header")!;
+    header.style.position = "relative";
+    header.getBoundingClientRect = () => box(0, 45, 288, 1500);
+    const a = createClaudeAdapter();
+    expect(a.getTopInset()).toBe(45);
+    header.getBoundingClientRect = () => box(0, 45, 0, 287); // a sidebar header
+    expect(a.getTopInset()).toBe(0);
+  });
+
+  it("reading blocks skip the thinking status and the message actions", () => {
+    load(transcript, CHAT);
+    const a = createClaudeAdapter();
+    const blocks = a.getReadingBlocks(a.getMessageElement("msg-5")!);
+    expect(blocks.map((b) => b.tagName)).toEqual(["P", "LI", "LI", "PRE"]);
+  });
+
+  it("composer, idle and streaming", () => {
+    load(transcript, CHAT);
+    const a = createClaudeAdapter();
+    expect(a.getComposer()?.classList.contains("ProseMirror")).toBe(true);
+    expect(a.getStreamingState()).toBe("idle");
+    sizer().querySelector("[data-index='7'] article")!.setAttribute("data-perf-row-streaming", "true");
+    expect(a.getStreamingState()).toBe("streaming");
+  });
+
+  it("observes the end of streaming even when only an attribute flips", async () => {
+    vi.useFakeTimers();
+    load(transcript, CHAT);
+    const a = createClaudeAdapter();
+    const cb = vi.fn();
+    const stop = a.observeChanges(cb);
+    sizer().querySelector("[data-testid='assistant-message']")!.setAttribute("data-is-streaming", "true");
+    await vi.advanceTimersByTimeAsync(150);
+    expect(cb).toHaveBeenCalledTimes(1);
+    stop();
   });
 });

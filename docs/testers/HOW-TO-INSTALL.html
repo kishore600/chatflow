@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install ChatFlow (test version)</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { max-width: 44rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  h1 { font-size: 1.8rem; margin-bottom: .2rem; }
+  h2 { font-size: 1.2rem; margin-top: 2.2rem; }
+  .meta { color: GrayText; margin-top: 0; }
+  code, kbd { font-size: .9em; padding: .05em .35em; border-radius: 4px; background: color-mix(in srgb, CanvasText 8%, transparent); }
+  .note { padding: .7rem 1rem; border-radius: 8px; background: color-mix(in srgb, #5b8cff 14%, transparent); }
+  li { margin: .3rem 0; }
+</style>
+</head>
+<body>
+<h1>Install ChatFlow (test version)</h1>
+<p class="meta">Version 0.2.0 · Google Chrome 116 or later, on Mac or Windows · about 3 minutes</p>
+
+<p>ChatFlow adds a small question list to AI chat sites so you can jump to any question you asked, it can hold your reading position while a long answer is still being written, and it lets you ask about any sentence without losing your place. This is a test version, so Chrome installs it in "developer mode" instead of from the Chrome Web Store.</p>
+
+<p class="note"><strong>Privacy:</strong> ChatFlow keeps everything on your computer. It sends nothing to us or anyone else, never reads passwords or cookies, and never sends a message for you. When you use <em>Ask about this</em>, it only puts a quote in the chat box; you finish it and press Send yourself.</p>
+
+<h2>1. Put the folder somewhere permanent</h2>
+<ol>
+  <li>Unzip the kit you received (double-click it).</li>
+  <li>Move the <strong>ChatFlow-extension</strong> folder to a place you will keep, for example your <strong>Documents</strong> folder.</li>
+</ol>
+<p>Chrome runs ChatFlow from this folder. If you delete or move it later, ChatFlow stops working.</p>
+
+<h2>2. Add it to Chrome</h2>
+<ol>
+  <li>In Chrome, type <code>chrome://extensions</code> in the address bar and press <kbd>Enter</kbd>.</li>
+  <li>Turn on <strong>Developer mode</strong> (switch at the top right).</li>
+  <li>Click <strong>Load unpacked</strong> (top left).</li>
+  <li>Select the <strong>ChatFlow-extension</strong> folder (the one that contains <code>manifest.json</code>) and click <strong>Select</strong>.</li>
+  <li>A ChatFlow card appears and a welcome page opens. Click the puzzle-piece icon next to the address bar and pin <strong>ChatFlow</strong> so its icon stays visible.</li>
+</ol>
+<p>If <strong>Developer mode</strong> or <strong>Load unpacked</strong> is missing or greyed out, your Chrome is managed by your company and blocks this. Use a personal Chrome profile, or tell the person who sent you the kit.</p>
+
+<h2>3. Try it</h2>
+<ol>
+  <li>Open a conversation on <strong>chatgpt.com</strong>, <strong>claude.ai</strong> or <strong>gemini.google.com</strong> with a few questions in it (or ask a few). If the site was already open, refresh the tab first.</li>
+  <li>The <strong>ChatGPT · Questions</strong> panel appears at the top right. Click any question to jump to it.</li>
+  <li>Click <strong>Lock</strong>, then ask something with a long answer: the page stays where you are reading instead of following the new text. <strong>Latest ↓</strong> takes you to the bottom.</li>
+  <li>Keyboard: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> previous and next question, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> Reading Lock, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> show or hide the panel, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd> jump to latest. On a Mac, <kbd>Alt</kbd> is <kbd>Option</kbd>.</li>
+</ol>
+<h3>New in 0.2.0: Ask in place</h3>
+<ol>
+  <li>In a long answer, select a sentence you want to ask about. A small toolbar appears under it: <strong>Ask about this</strong>, <strong>Simpler</strong>, <strong>Example</strong> and <strong>☆</strong>.</li>
+  <li>Click <strong>Ask about this</strong>. The sentence appears quoted in the chat box. Type your question after it and press Send yourself (ChatFlow never sends).</li>
+  <li>Your page stays where you were reading while the answer is written. A bubble at the bottom says <strong>Answering your follow-up…</strong>, then <strong>Follow-up answered</strong>.</li>
+  <li>Click <strong>Read ↓</strong> to see the answer. Then click <strong>↩ Back to your place</strong> (or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Backspace</kbd>) to return to the exact sentence.</li>
+  <li>Shortcut: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> quotes the paragraph you're reading. In the question list, follow-ups appear indented under the question they came from.</li>
+</ol>
+<p>Don't want the toolbar? Turn it off in ChatFlow's options (right-click the ChatFlow icon → Options → Ask in place).</p>
+<p>ChatGPT, Claude and Gemini are the main sites for this test. NotebookLM has early support: try it if you use it and tell us what happens.</p>
+<p>On a long Claude chat, questions further up show <em>(not loaded yet)</em> until you scroll past them once, because Claude only loads the part of the chat you are looking at. Clicking one still takes you there. ChatFlow works on claude.ai in Chrome, not inside Claude's own desktop app.</p>
+
+<h2>4. What to tell us</h2>
+<ul>
+  <li>Does the panel show every question, once each, in the right order? In a long chat, scroll all the way up and back down and check again.</li>
+  <li>Does clicking a question land on that question?</li>
+  <li>With <strong>Lock</strong> on, does the page stay still while an answer is being written?</li>
+  <li>Ask in place: did the quote appear in the chat box? Did your place hold while the answer arrived, and did <strong>Back to your place</strong> return you to the right sentence?</li>
+  <li>Anything confusing, slow, or in the way.</li>
+</ul>
+<p>When something goes wrong, send a short note with what you did, what you expected and what happened, plus a screenshot. Crop or blur any chat content you would rather not share. Also send the message from the ChatFlow card on <code>chrome://extensions</code> if it shows a red <strong>Errors</strong> button.</p>
+
+<h2>Getting a new test version</h2>
+<ol>
+  <li>Replace the contents of your <strong>ChatFlow-extension</strong> folder with the new one (same place, same folder name).</li>
+  <li>On <code>chrome://extensions</code>, click the circular arrow <strong>↻</strong> on the ChatFlow card.</li>
+  <li>Refresh any open AI chat tabs.</li>
+</ol>
+
+<h2>Things you may see</h2>
+<ul>
+  <li><strong>"Disable developer mode extensions"</strong> pop-up when Chrome starts (mostly on Windows): click the <strong>×</strong> to keep ChatFlow. Clicking <em>Disable</em> turns it off; turn it back on at <code>chrome://extensions</code>.</li>
+  <li><strong>"ChatFlow was updated or reloaded. Refresh this page"</strong> in the panel: refresh the chat tab.</li>
+  <li><strong>"Refresh to start ChatFlow"</strong> when you click the ChatFlow icon on a chat site: the tab was open before ChatFlow was installed or updated. Click <strong>Refresh this page</strong>.</li>
+  <li><strong>"Conversation layout not recognised"</strong>: the site changed its page. Please report it with the site name.</li>
+</ul>
+
+<h2>Optional: the ChatFlow desktop app</h2>
+<p>Only if you were also sent the desktop app. It adds a floating question panel and keyboard shortcuts that work from any app. It is unsigned test software, so your computer warns you the first time.</p>
+<ul>
+  <li><strong>Mac:</strong> open the <code>.dmg</code> (<code>arm64</code> for Apple silicon M1–M4, <code>x64</code> for Intel) and drag ChatFlow to Applications. On first launch, right-click ChatFlow in Applications, choose <strong>Open</strong>, then <strong>Open</strong> again (or System Settings → Privacy &amp; Security → <strong>Open Anyway</strong>).</li>
+  <li><strong>Windows:</strong> run the <code>win-setup-x64.exe</code> (<code>arm64</code> for ARM PCs). When "Windows protected your PC" appears, click <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
+  <li>Follow the app's setup screens until it shows a pairing code (like XXXX-XXXX-XXXX). Then click the ChatFlow icon in Chrome → <strong>Connect desktop</strong> and type the code.</li>
+</ul>
+
+<h2>Remove ChatFlow</h2>
+<p>On <code>chrome://extensions</code>, click <strong>Remove</strong> on the ChatFlow card, then delete the folder. This deletes everything ChatFlow saved.</p>
+</body>
+</html>

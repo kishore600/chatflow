@@ -3,12 +3,17 @@ import type { ActiveTabStatus, ContentResponse, DesktopCommand } from "../shared
 import { asActiveTabStatus, parseContentResponse } from "../shared/messages";
 import { loadSettings, saveSettings } from "../shared/settings";
 import { applyTheme, createPairForm, describeLink, watchLink } from "../ui/common";
+import { isSupportedPageUrl } from "../adapters/origins";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
-async function activeTabId(): Promise<number | undefined> {
+async function activeTab(): Promise<chrome.tabs.Tab | undefined> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  return tab?.id;
+  return tab;
+}
+
+async function activeTabId(): Promise<number | undefined> {
+  return (await activeTab())?.id;
 }
 
 async function send(cmd: DesktopCommand): Promise<ContentResponse | null> {
@@ -34,6 +39,7 @@ function render(status: ActiveTabStatus | null) {
   const controls = $("#controls");
   const unsupported = $("#unsupported");
 
+  $("#stale").hidden = true;
   if (!status?.platform) {
     statusEl.textContent = "Not on a supported site";
     statusEl.className = "status";
@@ -109,7 +115,20 @@ async function main() {
     pairHost.querySelector("input")?.focus();
   });
 
-  render(statusOf(await send({ type: "GET_STATUS" })));
+  const status = statusOf(await send({ type: "GET_STATUS" }));
+  render(status);
+  // A supported site whose tab has no ChatFlow running: it was open when ChatFlow was installed,
+  // updated or reloaded, and Chrome only starts content scripts when a page loads.
+  const tab = await activeTab();
+  if (!status && tab?.id !== undefined && isSupportedPageUrl(tab.url)) {
+    $("#status").textContent = "Refresh to start ChatFlow";
+    $("#unsupported").hidden = true;
+    $("#stale").hidden = false;
+    $("#refresh-tab").addEventListener("click", () => {
+      void chrome.tabs.reload(tab.id!);
+      window.close();
+    });
+  }
   void lastStatus;
 }
 

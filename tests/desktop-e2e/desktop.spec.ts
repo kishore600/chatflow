@@ -83,7 +83,8 @@ test.beforeAll(async () => {
   userData = mkdtempSync(join(tmpdir(), "chatflow-e2e-"));
   app = await electron.launch({
     executablePath: electronBinary,
-    args: [desktopDir],
+    // Chromium's mock keychain: test runs never read or create entries in the real macOS keychain.
+    args: ["--use-mock-keychain", desktopDir],
     env: { ...process.env, CHATFLOW_USER_DATA_DIR: userData },
   });
   mainWin = await windowByFile("index.html");
@@ -119,7 +120,8 @@ test.afterAll(async () => {
 test("desktop starts: local service listening, onboarding shown, panel window present", async () => {
   await expect.poll(async () => ((await desktopState()).server as { state: string }).state).toBe("listening");
   const state = await desktopState();
-  expect((state.server as { port: number }).port).toBe(47615);
+  // The first free port of three: a ChatFlow app already running on this computer holds the first.
+  expect([47615, 47616, 47617]).toContain((state.server as { port: number }).port);
   expect(state.connected).toBe(false);
   await expect(mainWin.getByText("Welcome to ChatFlow")).toBeVisible();
   expect(await panelWin.title()).toBeTruthy();
@@ -310,7 +312,16 @@ test("the link survives longer than the idle timeout (heartbeats) and keeps work
   test.setTimeout(150_000);
   const before = (await desktopState()).devices as { id: string }[];
   expect(before.length).toBe(1);
-  await chat.waitForTimeout(80_000); // LIMITS.idleTimeoutMs is 75s
+  // Wait past LIMITS.idleTimeoutMs (75 s), checking every 5 s so a drop (and a later reconnect)
+  // can't go unnoticed and the failure says when it happened. Reading the desktop's state goes
+  // over IPC, not the link, so it doesn't keep the link alive by itself.
+  const start = Date.now();
+  const downAt: number[] = [];
+  while (Date.now() - start < 80_000) {
+    await chat.waitForTimeout(5_000);
+    if (!(await desktopState()).connected) downAt.push(Math.round((Date.now() - start) / 1000));
+  }
+  expect(downAt, "seconds into the wait when the link was down").toEqual([]);
   const after = await desktopState();
   expect((after.devices as unknown[]).length).toBe(1);
   expect(after.connected).toBe(true);
@@ -319,6 +330,10 @@ test("the link survives longer than the idle timeout (heartbeats) and keeps work
 });
 
 test("unpairing from the desktop revokes the extension's key", async () => {
+  // Revocation travels over the link: start connected, even if an earlier test left it down
+  // (the extension reconnects on its once-a-minute alarm).
+  test.setTimeout(120_000);
+  await expect.poll(async () => (await desktopState()).connected, { timeout: 75_000 }).toBe(true);
   const devices = (await desktopState()).devices as { id: string }[];
   await mainWin.evaluate((id) => window.chatflow.unpairDevice(id), devices[0]!.id);
   await expect.poll(async () => (await desktopState()).connected).toBe(false);

@@ -6,12 +6,14 @@ import type {
   MessageRole,
   StreamingState,
 } from "@chatflow/shared-types";
+import { makeLabel } from "../common/label";
 import * as S from "./selectors";
 
-export const ADAPTER_VERSION = "0.2.0";
+export const ADAPTER_VERSION = "0.4.0";
 
-const LABEL_MAX = 80;
 const COALESCE_MS = 100;
+/** How often to check that we still watch the visible chat (one querySelectorAll per tick). */
+const ROOT_POLL_MS = 1000;
 const NO_ID_ISSUE = "no data-message-id; using positional keys";
 
 interface Entry {
@@ -33,11 +35,6 @@ function collapse(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-function makeLabel(text: string): string | undefined {
-  const t = collapse(text);
-  if (!t) return undefined;
-  return t.length > LABEL_MAX ? `${t.slice(0, LABEL_MAX).trimEnd()}…` : t;
-}
 
 export function createChatGptAdapter(
   doc: Document = document,
@@ -45,15 +42,57 @@ export function createChatGptAdapter(
 ): PlatformAdapter {
   let cachedScroll: HTMLElement | null = null;
 
+  /** Rendered = has layout boxes. Without layout (jsdom) nothing is, so the first match wins. */
+  const isRendered = (el: Element): boolean => el.getClientRects().length > 0;
+  /** First rendered match, else first match: the app shell keeps a hidden copy of the previous chat. */
+  const queryVisible = <T extends Element = HTMLElement>(sel: string): T | null => {
+    let all: T[];
+    try {
+      all = Array.from(doc.querySelectorAll<T>(sel));
+    } catch {
+      return null; // selector unsupported (e.g. :has)
+    }
+    return all.find(isRendered) ?? all[0] ?? null;
+  };
+
   const threadRoot = (): ParentNode => {
     for (const sel of S.THREAD_ROOTS) {
-      const el = doc.querySelector(sel);
+      const el = queryVisible(sel);
       if (el) return el;
     }
     return doc.body ?? doc;
   };
 
   const hasMainRoot = (): boolean => S.THREAD_ROOTS.some((s) => doc.querySelector(s));
+
+  const roleOf = (el: Element): string | null => {
+    if (el.hasAttribute(S.APP_USER_ID_ATTR)) return "user";
+    if (el.hasAttribute(S.APP_ASSISTANT_ATTR)) return "assistant";
+    for (const attr of S.ROLE_ATTRS) {
+      const v = el.getAttribute(attr);
+      if (v !== null) return v;
+    }
+    return null;
+  };
+
+  /** data-message-id (classic) or a uuid element id (octane). */
+  const providerIdOf = (el: Element): string | undefined => {
+    const classic = el.getAttribute(S.MESSAGE_ID_ATTR)?.trim();
+    if (classic) return classic;
+    if (el.matches(S.OCTANE_MESSAGE) && S.OCTANE_ID.test(el.id)) return el.id;
+    const prompt = el.getAttribute(S.APP_USER_ID_ATTR)?.trim();
+    if (prompt) return prompt;
+    if (el.hasAttribute(S.APP_ASSISTANT_ATTR)) {
+      return el.querySelector(`[${S.APP_RESPONSE_BODY_ATTR}]`)?.getAttribute(S.APP_RESPONSE_BODY_ATTR)?.trim() || undefined;
+    }
+    return undefined;
+  };
+
+  /** The user's own words, without the attribution heading or action-button text. */
+  const userText = (el: Element): string => {
+    const own = el.querySelector(S.USER_TEXT);
+    return (own ?? el).textContent ?? "";
+  };
 
   /** Scan the thread once; returns deduped entries in document order. */
   function scan(): { entries: Entry[]; missingIds: boolean; duplicates: number } {
@@ -65,12 +104,12 @@ export function createChatGptAdapter(
     let ordinal = 0;
     const nodes = threadRoot().querySelectorAll<HTMLElement>(S.MESSAGE);
     for (const el of Array.from(nodes)) {
-      const roleAttr = el.getAttribute(S.ROLE_ATTR);
+      const roleAttr = roleOf(el);
       if (roleAttr !== "user" && roleAttr !== "assistant") continue;
       if (seenEls.has(el)) continue;
       seenEls.add(el);
       const role: MessageRole = roleAttr;
-      const providerId = el.getAttribute(S.MESSAGE_ID_ATTR)?.trim() || undefined;
+      const providerId = providerIdOf(el);
 
       let key: string;
       let confidence: KeyConfidence;
@@ -80,7 +119,7 @@ export function createChatGptAdapter(
       } else {
         missingIds = true;
         if (role === "user") {
-          key = `user-${ordinal}-${shortHash(collapse(el.textContent ?? ""))}`;
+          key = `user-${ordinal}-${shortHash(collapse(userText(el)))}`;
           confidence = "derived";
         } else {
           key = `assistant-${ordinal}`;
@@ -96,7 +135,7 @@ export function createChatGptAdapter(
       const message: DetectedMessage = { key, keyConfidence: confidence, role, ordinal };
       if (providerId) message.providerMessageId = providerId;
       if (role === "user") {
-        const label = makeLabel(el.textContent ?? "");
+        const label = makeLabel(userText(el));
         if (label) message.label = label;
       }
       entries.push({ message, element: el });
@@ -155,7 +194,9 @@ export function createChatGptAdapter(
       /* keep "/" */
     }
     const m = S.CONVERSATION_PATH.exec(pathname);
-    return m?.[1] ? { id: m[1] } : {};
+    if (m?.[1]) return { id: m[1] };
+    const fromDom = doc.querySelector(`[${S.CONVERSATION_ID_ATTR}]`)?.getAttribute(S.CONVERSATION_ID_ATTR)?.trim();
+    return fromDom && /^[A-Za-z0-9_-]+$/.test(fromDom) ? { id: fromDom } : {};
   }
 
   function pageTitle(): string | undefined {
@@ -220,12 +261,8 @@ export function createChatGptAdapter(
 
   function findComposerContainer(): HTMLElement | null {
     for (const sel of S.COMPOSER_CONTAINERS) {
-      try {
-        const el = doc.querySelector<HTMLElement>(sel);
-        if (el) return el;
-      } catch {
-        /* selector unsupported (e.g. :has) - try next */
-      }
+      const el = queryVisible(sel); // null for unsupported selectors (e.g. :has)
+      if (el) return el;
     }
     const c = getComposer();
     return c ? (c.closest<HTMLElement>("form") ?? c) : null;
@@ -256,13 +293,24 @@ export function createChatGptAdapter(
 
   function getStreamingState(): StreamingState {
     if (doc.querySelector(S.STOP_BUTTON) || doc.querySelector(S.STREAMING_CLASS)) return "streaming";
+    if (doc.querySelector(S.STREAMING_MESSAGE)) return "streaming";
+    // App shell: the newest turn's state in the visible chat.
+    const states = threadRoot().querySelectorAll(`[${S.TURN_STATE_ATTR}]`);
+    const last = states[states.length - 1];
+    if (last) return last.getAttribute(S.TURN_STATE_ATTR) === "complete" ? "idle" : "streaming";
+    if (doc.querySelector(S.APP_IDLE)) return "idle";
+    const submit = doc.querySelector<HTMLElement>(S.COMPOSER_SUBMIT);
+    if (submit) {
+      const stop = submit.getAttribute("data-stop-label");
+      return stop && submit.getAttribute("aria-label") === stop ? "streaming" : "idle";
+    }
     if (doc.querySelector(S.SEND_BUTTON) || doc.querySelector(S.IDLE_FALLBACK)) return "idle";
     return "unknown";
   }
 
   function getComposer(): HTMLElement | null {
     for (const sel of S.COMPOSERS) {
-      const el = doc.querySelector<HTMLElement>(sel);
+      const el = queryVisible(sel);
       if (el) return el;
     }
     return null;
@@ -274,15 +322,7 @@ export function createChatGptAdapter(
     let root: Node = threadRoot() as Node;
     const opts: MutationObserverInit = { childList: true, subtree: true, characterData: true };
 
-    const observer = new (win as Window & typeof globalThis).MutationObserver(() => {
-      if (disposed) return;
-      // Re-scope if the thread container appeared or was replaced (SPA navigation).
-      const next = threadRoot() as Node;
-      if (next !== root) {
-        observer.disconnect();
-        root = next;
-        observer.observe(root, opts);
-      }
+    const schedule = () => {
       // Coalesce: one callback per burst, fired COALESCE_MS after its first mutation.
       if (timer === undefined) {
         timer = win.setTimeout(() => {
@@ -290,11 +330,30 @@ export function createChatGptAdapter(
           if (!disposed) callback();
         }, COALESCE_MS);
       }
+    };
+    /** Re-scope if the thread container appeared, was replaced, or another copy became visible. */
+    const rescope = (): boolean => {
+      const next = threadRoot() as Node;
+      if (next === root) return false;
+      observer.disconnect();
+      root = next;
+      observer.observe(root, opts);
+      return true;
+    };
+    const observer = new (win as Window & typeof globalThis).MutationObserver(() => {
+      if (disposed) return;
+      rescope();
+      schedule();
     });
     observer.observe(root, opts);
+    // The app shell swaps which <main> is visible without mutating the one we watch.
+    const poll = win.setInterval(() => {
+      if (!disposed && rescope()) schedule();
+    }, ROOT_POLL_MS);
 
     return () => {
       disposed = true;
+      win.clearInterval(poll);
       observer.disconnect();
       if (timer !== undefined) win.clearTimeout(timer);
       timer = undefined;
@@ -310,7 +369,8 @@ export function createChatGptAdapter(
         issues.push("composer not found");
         status = "degraded";
       }
-      if (!findScrollableAncestor()) {
+      // The octane layout scrolls the whole document by design; only the classic one has an inner scroller.
+      if (!findScrollableAncestor() && !doc.querySelector(S.OCTANE_MESSAGE)) {
         issues.push("scrollable ancestor not found; using document scroller");
         status = "degraded";
       }

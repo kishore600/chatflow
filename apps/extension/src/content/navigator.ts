@@ -1,3 +1,4 @@
+declare const __CHATFLOW_BUILD__: string | undefined;
 // In-page navigator: plain DOM inside a closed Shadow DOM root so host-page CSS
 // can't leak in and ours can't leak out. Holds question labels in memory only.
 import type { DetectedMessage, ReadingMode } from "@chatflow/shared-types";
@@ -7,6 +8,12 @@ export interface NavigatorCallbacks {
   onToggleBookmark(messageKey: string): void;
   onModeChange(mode: ReadingMode): void;
   onJumpToLatest(): void;
+}
+
+/** Where a follow-up question came from (Ask in place): question number and paragraph. */
+export interface FollowUpInfo {
+  source: number | null;
+  paragraph: number | null;
 }
 
 export interface NavigatorState {
@@ -21,6 +28,8 @@ export interface NavigatorState {
   /** Follow mode is on but the user scrolled away or navigated. */
   followPaused: boolean;
   theme: "system" | "light" | "dark";
+  /** Follow-up question key → the passage it was asked about. Nested under its source. */
+  followUps: ReadonlyMap<string, FollowUpInfo>;
 }
 
 const CSS = `
@@ -50,6 +59,7 @@ li .jump:hover { background: var(--accent-soft); }
 li .jump[aria-current="true"] { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
 .n { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 1.6em; }
 .label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.label.unloaded { opacity:.6; font-style:italic; }
 .empty { color: var(--muted); padding: 10px 12px; }
 .root[data-theme="light"] { --bg:#ffffff; --fg:#1d1d1f; --muted:#6e6e73; --line:#e5e5ea; --accent:#2f6fed; --accent-soft:#2f6fed1a; --warn:#b25000; }
 .root[data-theme="dark"] { --bg:#1c1c1e; --fg:#f5f5f7; --muted:#a1a1a6; --line:#38383a; --accent:#5b8cff; --accent-soft:#5b8cff26; --warn:#ffb15c; }
@@ -58,6 +68,9 @@ li { display:flex; align-items:stretch; }
 li .jump { flex:1; min-width:0; }
 li .bm { border:0; padding:2px 6px; color: var(--muted); font-size:15px; line-height:1; }
 li .bm[aria-pressed="true"] { color: var(--accent); }
+li.follow .jump { padding-left: 14px; }
+.text { display:flex; flex-direction:column; min-width:0; }
+.from { color: var(--muted); font-size: 11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .pill { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: var(--accent); color:#fff; border:0;
   border-radius:999px; padding:8px 14px; font-weight:600; box-shadow:0 4px 14px rgba(0,0,0,.3); }
 .launcher { border-radius: 999px; padding: 6px 10px; background: var(--bg); box-shadow: 0 4px 14px rgba(0,0,0,.18); font-weight: 600; }
@@ -86,12 +99,15 @@ export class InPageNavigator {
     bookmarkedKeys: new Set(),
     followPaused: false,
     theme: "system",
+    followUps: new Map(),
   };
   private visible = false;
   private collapsed = false;
 
   constructor(private readonly cb: NavigatorCallbacks) {
     this.host = document.createElement("chatflow-navigator");
+    // Which build is running (inspectable on the page); "dev" outside the bundler.
+    this.host.dataset.build = typeof __CHATFLOW_BUILD__ === "string" ? __CHATFLOW_BUILD__ : "dev";
     const shadow = this.host.attachShadow({ mode: "closed" });
     const style = document.createElement("style");
     style.textContent = CSS;
@@ -166,6 +182,13 @@ export class InPageNavigator {
     return this.visible;
   }
 
+  /** Where the panel (or its collapsed launcher) is on screen; null when hidden. */
+  getPanelRect(): DOMRect | null {
+    if (!this.visible || !this.host.isConnected) return null;
+    const r = (this.collapsed ? this.launcher : this.panel).getBoundingClientRect();
+    return r.width > 0 ? r : null;
+  }
+
   setVisible(v: boolean) {
     this.visible = v;
     if (v) this.collapsed = false;
@@ -202,7 +225,8 @@ export class InPageNavigator {
     }
     if (
       (next.questions && !sameKeys(prev.questions, next.questions)) ||
-      (next.bookmarkedKeys && !sameSet(prev.bookmarkedKeys, next.bookmarkedKeys))
+      (next.bookmarkedKeys && !sameSet(prev.bookmarkedKeys, next.bookmarkedKeys)) ||
+      (next.followUps && !sameFollowUps(prev.followUps, next.followUps))
     ) {
       this.renderList();
     } else if (next.activeKey !== undefined && next.activeKey !== prev.activeKey) this.renderActive();
@@ -211,8 +235,8 @@ export class InPageNavigator {
   private renderList() {
     const q = this.search.value.trim().toLowerCase();
     const items = this.state.questions
-      .map((m, i) => ({ m, n: i + 1 }))
-      .filter(({ m }) => !q || (m.label ?? "").toLowerCase().includes(q));
+      .map((m, i) => ({ m, n: i + 1, text: shownLabel(m.label) }))
+      .filter(({ text }) => !q || text.toLowerCase().includes(q));
     this.list.replaceChildren();
     if (items.length === 0) {
       const empty = el("li", "empty");
@@ -220,7 +244,7 @@ export class InPageNavigator {
       this.list.append(empty);
       return;
     }
-    for (const { m, n } of items) {
+    for (const { m, n, text } of items) {
       const li = document.createElement("li");
       const b = document.createElement("button");
       b.className = "jump";
@@ -228,9 +252,24 @@ export class InPageNavigator {
       const num = el("span", "n");
       num.textContent = String(n);
       const label = el("span", "label");
-      label.textContent = m.label || "(untitled question)";
-      b.title = m.label ?? "";
-      b.append(num, label);
+      label.textContent = text || (m.unloaded ? "(not loaded yet)" : "(untitled question)");
+      if (!text && m.unloaded) label.classList.add("unloaded");
+      b.title = text;
+      const follow = this.state.followUps.get(m.key);
+      if (follow) {
+        // A follow-up asked with Ask in place: show it nested under the passage it came from.
+        li.className = "follow";
+        num.textContent = "↳";
+        const from = el("span", "from");
+        const where = [follow.source ? `Q${follow.source}` : "", follow.paragraph ? `¶${follow.paragraph}` : ""].filter(Boolean);
+        from.textContent = `${n} · from ${where.length ? where.join(" · ") : "an earlier answer"}`;
+        const col = el("span", "text");
+        col.append(label, from);
+        b.append(num, col);
+        b.setAttribute("aria-label", `Question ${n}, follow-up${follow.source ? ` to question ${follow.source}` : ""}: ${text}`);
+      } else {
+        b.append(num, label);
+      }
       b.addEventListener("click", () => this.cb.onSelect(m.key));
       const marked = this.state.bookmarkedKeys.has(m.key);
       const bm = el("button", "bm") as HTMLButtonElement;
@@ -270,7 +309,24 @@ function iconButton(text: string, label: string, onClick: () => void) {
 }
 
 function sameKeys(a: DetectedMessage[], b: DetectedMessage[]) {
-  return a.length === b.length && a.every((m, i) => m.key === b[i]?.key && m.label === b[i]?.label);
+  return (
+    a.length === b.length &&
+    a.every((m, i) => m.key === b[i]?.key && m.label === b[i]?.label && m.unloaded === b[i]?.unloaded)
+  );
+}
+
+/** A label without a leading "> " quote marker (older labels, or a site that kept it). */
+function shownLabel(label: string | undefined): string {
+  return (label ?? "").replace(/^>\s*/, "").trim();
+}
+
+function sameFollowUps(a: ReadonlyMap<string, FollowUpInfo>, b: ReadonlyMap<string, FollowUpInfo>) {
+  if (a.size !== b.size) return false;
+  for (const [k, v] of a) {
+    const w = b.get(k);
+    if (!w || w.source !== v.source || w.paragraph !== v.paragraph) return false;
+  }
+  return true;
 }
 
 function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>) {

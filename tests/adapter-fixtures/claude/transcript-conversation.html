@@ -1,0 +1,69 @@
+<!-- Synthetic fixture: structure recorded from claude.ai's signed-in conversation page on 2026-12-06
+     (attributes and nesting only; all text is made up). The transcript is virtualized: one slot per
+     message inside the sizer, only slots near the viewport rendered as transcript rows, the rest
+     empty placeholder divs with an estimated height. -->
+<div data-engine="hub" data-app-frame="true">
+  <main data-perf-region="main" role="presentation" class="dframe-content"></main>
+  <div data-stage="true">
+    <div data-column="true">
+      <main id="main-content" data-testid="chat-column" data-holds-transcript="true" data-conv-id="33333333-aaaa-bbbb-cccc-000000000003">
+        <header id="chat-header" data-testid="chat-header" role="toolbar"><button>Layout questions</button></header>
+        <div id="scroller" data-autoscroll-container="true" data-claude-chat-column="true">
+          <div data-testid="transcript-list" role="feed" aria-label="Chat messages" data-turns="true">
+            <div data-rocksteady-sizer="" id="sizer">
+              <div style="height: 120px"></div>
+              <div style="height: 640px"></div>
+              <div style="height: 120px"></div>
+              <div style="height: 520px"></div>
+              <div data-testid="transcript-row" data-index="4" data-rs-index="4" class="shell-turn">
+                <article role="article" data-transcript-row="true" data-perf-row="human" data-perf-row-streaming="false" data-of="u-0004" aria-label="Message 5 of 8">
+                  <div data-cds="UserMessage" data-turn-key="u-0004">
+                    <div class="group/bubble"><div><div class="cds-user-message-body"><div data-testid="user-message">  When should I use   grid instead of flexbox? </div></div></div></div>
+                  </div>
+                </article>
+              </div>
+              <div data-testid="transcript-row" data-index="5" data-rs-index="5" class="shell-turn">
+                <article role="article" data-transcript-row="true" data-perf-row="assistant" data-perf-row-streaming="false" data-of="a-0005" aria-label="Message 6 of 8">
+                  <div data-cds="AssistantMessage" data-testid="assistant-message" data-is-streaming="false">
+                    <div class="flex flex-col">
+                      <div data-testid="TurnStatus" data-cds="TurnStatus" data-state="done"><div role="group"><p>Thought for 3 seconds</p></div></div>
+                      <div data-reply-words="true"><div data-cds="Prose" class="prose"><div class="standard-markdown">
+                        <p>Grid is for two-dimensional layouts.</p>
+                        <ul><li>Rows and columns together</li><li><p>Explicit areas</p></li></ul>
+                        <pre><code>display: grid;</code></pre>
+                      </div></div></div>
+                      <div data-cds="MessageActions" role="toolbar" aria-label="Message actions" data-testid="message-actions"><p>Copy</p><button aria-label="Copy">c</button></div>
+                    </div>
+                  </div>
+                </article>
+              </div>
+              <div data-testid="transcript-row" data-index="6" data-rs-index="6" class="shell-turn">
+                <article role="article" data-transcript-row="true" data-perf-row="human" data-perf-row-streaming="false" data-of="u-0006" aria-label="Message 7 of 8">
+                  <div data-cds="UserMessage"><div class="cds-user-message-body"><div data-testid="user-message">&gt; Grid is for two-dimensional layouts.
+And subgrid?</div></div></div>
+                </article>
+              </div>
+              <div data-testid="transcript-row" data-index="7" data-rs-index="7" data-last-message="true" class="shell-turn">
+                <article role="article" data-transcript-row="true" data-perf-row="assistant" data-perf-row-streaming="false" data-of="a-0007" aria-label="Message 8 of 8">
+                  <div data-cds="AssistantMessage" data-testid="assistant-message" data-is-streaming="false">
+                    <div data-cds="Prose" class="prose"><p>Subgrid lets children share the parent's tracks.</p></div>
+                  </div>
+                </article>
+              </div>
+              <div data-rows-waiting="true" data-rs-index="8"></div>
+            </div>
+          </div>
+          <div id="composer-wrap" class="sticky bottom-0" style="position: sticky">
+            <form style="position: sticky">
+              <fieldset>
+                <div class="tiptap ProseMirror" contenteditable="true" role="textbox"><p></p></div>
+                <textarea aria-label="Write your prompt to Claude" style="display:none"></textarea>
+                <button type="button" aria-label="Send message">Send</button>
+              </fieldset>
+            </form>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+</div>

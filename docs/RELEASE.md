@@ -1,6 +1,6 @@
 # Release guide
 
-Covers SPEC §17 (distribution) and Phase 5 (release hardening). Current state: 0.1.0 builds exist, **unsigned**, with no update feed and no live-site verification.
+Covers SPEC §17 (distribution) and Phase 5 (release hardening). Current state: extension 0.2.0 and desktop 0.1.0 builds exist, **unsigned**, with no update feed and no live-site verification.
 
 ## 1. Checklist
 
@@ -58,7 +58,10 @@ Environment: `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`. Verify 
 
 ## 4. Chrome Web Store submission
 
-- Upload `release/ChatFlow-extension-<v>.zip` (built by `pnpm package:extension`).
+The ready-to-paste kit (listing text, permission justifications, data disclosures, privacy policy page, screenshots, promo tile) is in [store/STORE-LISTING.md](store/STORE-LISTING.md).
+
+- Upload `release/ChatFlow-extension-<v>-store.zip` (built by `pnpm package:extension:store`). The store refuses a manifest `key`, so this zip drops it; the plain zip keeps it for Load unpacked.
+- Regenerate the images with `pnpm build:extension && node scripts/store-assets.mjs`.
 - Single purpose: keep the reading position and provide a question navigator on supported AI chat sites.
 - Permissions justification:
   - `storage`: save settings, bookmarks and reading history locally; save the desktop link metadata (the device key itself is a non-extractable key in IndexedDB).
@@ -80,6 +83,7 @@ Use installers, not dev builds. Record results without conversation text.
 | Multi-monitor | Panel position restored per monitor layout; unplug the monitor holding the panel and confirm it returns on-screen; mixed DPI; panel never covers the composer by default |
 | Extension | Fresh Load unpacked from the zip; popup, options, onboarding; shortcuts; export and delete |
 | Link | Pair, restart desktop, restart Chrome, sleep/wake, unpair; link stays up past 75 s idle |
+| Ask in place, each live site | Select text → toolbar; Ask about this puts `> quote` in the chat box and never sends; place held through Send and streaming; Read ↓; Back to your place (chip and Alt+Shift+Backspace) returns to the paragraph; follow-up nested in the list; Alt+Shift+A; site's own quote button holds the place; toolbar off in options |
 | Each live site (ChatGPT, Claude, Gemini, NotebookLM) | Conversation detected; questions listed once each; Reading Lock holds while a long answer streams; Follow Latest; manual scroll wins; jump to question; jump to latest; bookmark and reopen; SPA navigation between conversations; reload; adapter status accurate; never submits |
 | Unsigned/updates | Warning text matches INSTALL.md; "Check for updates" behaves per configuration |
 
