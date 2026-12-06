@@ -13,6 +13,11 @@ export interface AnchorContext {
   /** Defaults to Date.now (anchors carry wall-clock capturedAt). */
   now?: () => number;
   readingLineOffset?: number;
+  /**
+   * If this message is visible (below the top inset), capture inside it, clamping the
+   * reading line into its box. Used right after navigation to a short message.
+   */
+  preferMessageKey?: string;
   scrollContainerKey?: string;
 }
 
@@ -50,6 +55,7 @@ export interface ResolvedAnchor {
 }
 
 export interface ResolveHints {
+  /** Overrides anchor.messageOrdinal (e.g. a fresher in-memory value). */
   messageOrdinal?: number;
 }
 
@@ -156,15 +162,38 @@ export function findMessageAtReadingLine(
   return { message: messages[found.index] as DetectedMessage, element: found.element as HTMLElement };
 }
 
+function preferredVisibleMessage(
+  ctx: AnchorContext,
+  messages: DetectedMessage[],
+  viewport: ViewportRect,
+): { message: DetectedMessage; element: HTMLElement } | null {
+  const key = ctx.preferMessageKey;
+  if (!key) return null;
+  const message = messages.find((m) => m.key === key);
+  const element = message ? ctx.adapter.getMessageElement(key) : null;
+  if (!message || !element) return null;
+  const r = element.getBoundingClientRect();
+  const visibleTop = viewport.top + Math.max(0, ctx.adapter.getTopInset());
+  const visible = r.top + r.height > visibleTop && r.top < viewport.bottom;
+  return visible ? { message, element } : null;
+}
+
 /**
  * Capture the block at the reading line (viewport top + adapter top inset + small offset).
  * Returns null if no message can be found. Stores no text — only a short fingerprint.
  */
 export function captureAnchor(ctx: AnchorContext): CapturedAnchor | null {
   const viewport = getViewportRect(ctx.container);
-  const hit = findMessageAtReadingLine(ctx, ctx.adapter.getMessages(), viewport);
+  const messages = ctx.adapter.getMessages();
+  let line = getReadingLine(ctx, viewport);
+  let hit = preferredVisibleMessage(ctx, messages, viewport);
+  if (hit) {
+    const r = hit.element.getBoundingClientRect();
+    line = Math.min(Math.max(line, r.top), r.top + Math.max(0, r.height - 1));
+  } else {
+    hit = findMessageAtReadingLine(ctx, messages, viewport);
+  }
   if (!hit) return null;
-  const line = getReadingLine(ctx, viewport);
 
   const blocks = ctx.adapter.getReadingBlocks(hit.element);
   let element: HTMLElement = hit.element;
@@ -182,6 +211,7 @@ export function captureAnchor(ctx: AnchorContext): CapturedAnchor | null {
     conversationKey: ctx.conversationKey,
     messageKey: hit.message.key,
     viewportOffset: element.getBoundingClientRect().top - viewport.top,
+    messageOrdinal: hit.message.ordinal,
     capturedAt: (ctx.now ?? Date.now)(),
   };
   if (blockIndex !== undefined) {
@@ -238,7 +268,8 @@ export function resolveAnchor(anchor: ReadingAnchor, ctx: AnchorContext, hints: 
   const messages = adapter.getMessages();
   if (messages.length === 0) return null;
 
-  const ordinal = hints.messageOrdinal;
+  // In-memory hint first; otherwise the ordinal persisted on the anchor (bookmarks, reload).
+  const ordinal = hints.messageOrdinal ?? anchor.messageOrdinal;
   if (ordinal === undefined) {
     const hit = findMessageAtReadingLine(ctx, messages);
     if (!hit) return null;

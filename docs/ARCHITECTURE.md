@@ -6,16 +6,15 @@ Source: [SPEC.md](../SPEC.md) §5, §8, §10, §11, §12. Contracts live in code
 
 | Component | Responsibility | Status |
 |---|---|---|
-| Content script | Runs in the AI page. Owns all page-level scroll operations and the in-page navigator. Picks the adapter by URL | Phase 1 |
-| Platform adapter | The only code that knows a provider's DOM: messages, roles, scroll container, reading blocks, composer, streaming state, health | Phase 1 (ChatGPT) |
-| Core scroll engine | Provider-agnostic anchor capture/resolve, correction, mode handling | Phase 1 |
-| In-page navigator | Shadow DOM UI listing questions, search, jump | Phase 1 |
-| Service worker | Tab/adapter status routing, settings persistence, (later) relay to desktop. May be suspended at any time, so it holds no critical state | Phase 1 minimal |
-| Popup / options | Mode, settings, adapter status | Phase 1 minimal |
-| Desktop companion (Electron) | Floating panel, main window, tray, global shortcuts, SQLite, loopback service | Phase 2 |
-| `shared-types` | Provider-agnostic types and `DEFAULT_SETTINGS` | Done |
-| `adapter-contracts` | `PlatformAdapter`, `AdapterHealth` | Done |
-| `core` | `ScrollEngineApi`, `ScrollEngineOptions`, `ScrollEngineEvent`; engine implementation | Types done |
+| Content script | Runs in the AI page. Owns all page-level scroll operations and the in-page navigator. Picks the adapter by URL via `adapters/registry.ts` | Built |
+| Platform adapters | The only code that knows a provider's DOM: ChatGPT (0.2.0), Claude, Gemini, NotebookLM (0.1.0). Selectors unverified on live sites | Built, fixture-tested |
+| Core scroll engine | Provider-agnostic anchor capture/resolve, correction, Reading Lock / Follow Latest / Manual | Built |
+| In-page navigator | Shadow DOM UI listing questions, search, jump | Built |
+| Service worker | Tab tracking (`tab-tracker.ts`), keyboard commands (`commands.ts`), desktop link (`desktop-link.ts`) with reconnect and a one-minute alarm. Holds no critical state; the link config lives in storage | Built |
+| Popup / options / onboarding | Mode, status, pairing, bookmarks, history, export/delete | Built |
+| Extension storage (`src/storage`) | Settings, bookmarks, history, pending jump in `chrome.storage.local`; desktop link metadata (`{deviceId, desktopName, pairedAt}`) in `chrome.storage.local` and the device key as a non-extractable CryptoKey in IndexedDB (db `chatflow-link`) | Built |
+| Desktop companion (Electron 45) | Main process: loopback WebSocket service, SQLite (`node:sqlite`), tray/menu bar, global shortcuts, windows, updater, error log. Preload bridge (`src/shared/bridge.ts`). React renderer: main window, onboarding, floating panel | Built |
+| `shared-types`, `adapter-contracts`, `core`, `messaging` | Types and defaults; `PlatformAdapter`; scroll engine; protocol v1 and pairing helpers | Built |
 
 Key rule: the content script owns immediate page actions. Nothing time-sensitive depends on the service worker or the desktop connection (SPEC §8.3).
 
@@ -23,7 +22,7 @@ Key rule: the content script owns immediate page actions. Nothing time-sensitive
 
 ```mermaid
 flowchart TB
-  subgraph Page["AI website tab (ChatGPT in P0)"]
+  subgraph Page["AI website tab (ChatGPT, Claude, Gemini, NotebookLM)"]
     DOM[Provider DOM]
   end
 
@@ -32,13 +31,13 @@ flowchart TB
     AD[Platform adapter]
     ENG[Core scroll engine]
     NAV[In-page navigator<br/>Shadow DOM]
-    SW[Service worker]
-    POP[Popup / options]
-    ST[(chrome.storage / IndexedDB)]
+    SW[Service worker<br/>tab tracker, commands, desktop link]
+    POP[Popup / options / onboarding]
+    ST[(chrome.storage.local)]
   end
 
-  subgraph Desk["Desktop companion (Phase 2, Electron)"]
-    SVC[Local service<br/>authenticated WS on 127.0.0.1]
+  subgraph Desk["Desktop companion (Electron)"]
+    SVC[Local service<br/>WebSocket on 127.0.0.1:47615-47617]
     FP[Floating panel]
     MW[Main window]
     DB[(SQLite)]
@@ -52,14 +51,15 @@ flowchart TB
   NAV -->|jump / mode| ENG
   CS <-->|runtime messages| SW
   POP <--> SW
+  POP <--> ST
   SW <--> ST
-  SW <-. "WebSocket (Phase 2)" .-> SVC
-  SVC <--> FP
-  SVC <--> MW
+  SW <-->|"WebSocket, protocol v1"| SVC
+  SVC <-->|IPC via preload bridge| FP
+  SVC <-->|IPC via preload bridge| MW
   SVC <--> DB
 ```
 
-Dashed line is Phase 2; the rest is the Phase 1 prototype.
+The extension works alone; the desktop link is optional. The desktop never reads the page: it sends commands and receives status through the extension.
 
 ## 3. Adapter contract and selector isolation
 
@@ -97,37 +97,42 @@ Implements `ScrollEngineApi` (`packages/core/src/types.ts`). Source: SPEC §7.1.
 
 ## 5. Data ownership (SPEC §11)
 
-One authoritative store per entity; others hold caches only.
+One authoritative store per entity. The desktop keeps no copy of extension data on disk.
 
 | Entity | Authoritative | Notes |
 |---|---|---|
-| PlatformSession | Extension (service worker, in memory/`chrome.storage.session`) | Tab-bound, ephemeral. Desktop mirrors |
-| ConversationMetadata | Extension (`chrome.storage`/IndexedDB) | Key, title, count, confidence |
-| MessageMetadata | Extension, rebuilt from adapter | No bodies; short label only for user questions |
-| ReadingAnchor | Extension content script (live) | Persisted copy in extension storage. Never sent to desktop with text |
-| Bookmark | Desktop SQLite once desktop is paired; extension storage when standalone | P2. Needs sync rule defined before building (open question) |
-| UserSettings | Extension storage when standalone; desktop SQLite authoritative when paired, pushed to extension | Open question, see below |
+| Adapter status / active tab | Extension (live, in the content script and service worker) | Desktop shows the latest STATUS event |
+| Conversation history | Extension (`chrome.storage.local`, last 500) | Metadata only; not sent to desktop |
+| Reading anchor | Extension content script (live) | Only its message key is reported to desktop |
+| Bookmarks | Extension | Desktop stores nothing. BOOKMARKS_CHANGED carries a count only; the desktop Bookmarks view fetches the list (LIST_BOOKMARKS) when opened and holds it in memory. Desktop edits go through commands (create, update, delete) |
+| Extension settings | Extension | |
+| Desktop settings, shortcuts, window bounds, paired devices | Desktop SQLite | Per-device HMAC keys, encrypted with the OS keychain (Electron safeStorage); plain fallback if unavailable, flagged as `keyProtection` in diagnostics |
+| Device key | Both sides derive it at pairing; extension keeps a non-extractable CryptoKey in IndexedDB | Desktop holds the same key encrypted (safeStorage). Never sent over the socket. Pairings from before the HMAC redesign must be re-paired |
 
-Open: SPEC says "define which component is authoritative" but does not decide Bookmark/UserSettings when both apps run. The table is a proposal to confirm in Phase 2.
+## 6. Messaging protocol (built, `packages/messaging`)
 
-## 6. Messaging protocol (Phase 2)
+Protocol v1, WebSocket on `127.0.0.1`; the desktop is the server and the extension's service worker the client. Frames are JSON, at most 64 KB, strictly validated with zod.
 
-Not built in Phase 1. Plan from SPEC §8.3-8.4:
-- Versioned typed messages (`version: 1`) with `requestId`, response correlation, timeouts, strict schema validation, version negotiation.
-- `DesktopCommand`: `GET_ACTIVE_TAB`, `SET_READING_MODE`, `JUMP_TO_MESSAGE`, `JUMP_TO_LATEST`, `TOGGLE_NAVIGATOR`, `GET_CONVERSATION_INDEX`.
-- `ExtensionEvent`: `CONNECTION_STATUS`, `ACTIVE_TAB_CHANGED`, `CONVERSATION_UPDATED`, `READING_ANCHOR_UPDATED`, `ADAPTER_STATUS`.
-- Status events never carry message bodies.
-- Service worker suspension: reconnect with backoff, restore state from storage; content script keeps working offline.
-- Transport: loopback WebSocket first. Native Messaging only as a later alternative, and not both prematurely.
-- Planned package: `packages/messaging`.
+- Authentication is mutual HMAC-SHA256 challenge-response; no secret crosses the socket (see the header of `protocol.ts`, helpers in `pairing.ts`). The desktop proves it first, so a fake local server learns nothing.
+  - Pairing: PAIR_INIT{clientNonce}, PAIR_CHALLENGE{serverNonce, serverProof}, the extension verifies the proof, PAIR_CONFIRM{clientProof}, then PAIR_ACCEPTED{deviceId} or PAIR_REJECTED. The code is 12 characters (XXXX-XXXX-XXXX, about 60 bits), valid 5 minutes, 5 attempts. Both sides derive a 32-byte device key from the code and the nonces. With no pairing window open the desktop sends a decoy proof (and spends similar work), and PAIR_CONFIRM is rejected as "rejected".
+  - Reconnect: HELLO{deviceId, clientNonce}, AUTH_CHALLENGE{serverNonce, serverProof}, AUTH{clientProof}, then WELCOME (12 h session) or AUTH_FAILED. Each side proves the key; an unknown device gets a decoy challenge. After a failure the server closes, so each retry is a new connection.
+  - PING/PONG every 20 s; idle close at 75 s; 40 messages/s. Sockets still in the handshake are capped at 8 (a new one evicts the oldest); authenticated sockets at 4 (a new one replaces the oldest).
+  - The HTTP upgrade checks the Host header and that the Origin is `chrome-extension://<allowed id>`. The extension id is pinned through a manifest `key` (`ommmehbihjnmmpinlplaelmjcnlhpiod`); the allowed list is `ALLOWED_EXTENSION_IDS` in `packages/messaging/src/identity.ts`.
+- Desktop commands (request/RESULT with timeout 5 s): GET_STATUS, SET_READING_MODE, TOGGLE_READING_LOCK, JUMP_TO_LATEST, TOGGLE_NAVIGATOR, PREVIOUS_QUESTION, NEXT_QUESTION, JUMP_TO_MESSAGE, GET_CONVERSATION_INDEX, BOOKMARK_CURRENT, LIST_BOOKMARKS, JUMP_TO_BOOKMARK, UPDATE_BOOKMARK, DELETE_BOOKMARK, FOCUS_COMPOSER (focus only; never types or submits).
+- Extension events: STATUS (conversation title only if the user enables `shareTitlesWithDesktop`, default off), CONVERSATION_UPDATED (counts only), READING_ANCHOR_UPDATED, BOOKMARKS_CHANGED (count only).
+- Data crossing the socket is listed in [PRIVACY.md](PRIVACY.md).
+- Service worker suspension: reconnect with backoff, plus a one-minute `chrome.alarms` tick; heartbeats keep the worker alive while connected. The content script keeps working offline.
+- Native Messaging was not built.
 
 ## 7. Security model (SPEC §12, §8.3)
 
 - No API keys, no cookie/token access, no login/CAPTCHA bypass, no auto-submit, no screenshots or keylogging.
-- Minimal Chrome host permissions (ChatGPT hosts only in P0); permissions explained in onboarding.
+- Minimal Chrome permissions: `storage`, `alarms`, and content-script matches for the five supported hosts (no `host_permissions`); explained in onboarding.
 - Local-first storage; no backend.
-- Loopback service: bind `127.0.0.1` only; random pairing secret; explicit pairing step; short-lived session token; reject unknown clients; validate origin/identity where exposed; schema-validate every message; no file paths, shell commands or code execution payloads; rate-limit; close idle connections; rotate/revoke credentials; visible disconnect control.
-- Electron: context isolation on, Node integration off in renderers, validate all IPC, keep provider pages away from privileged APIs (the desktop app does not embed provider sites).
+- Loopback service (implemented): binds `127.0.0.1` only; Host and Origin checked at upgrade (only the pinned extension id); mutual HMAC-SHA256 auth with a one-time 12-character pairing code (5 min, 5 attempts) and per-device keys (OS-keychain encrypted on the desktop, non-extractable CryptoKey in the extension); 12 h sessions; socket caps (8 pending, 4 authenticated); schema-validated messages with no file paths, shell commands or code; rate limit; idle close; revoke by unpairing.
+- Electron: context isolation on, Node integration off in renderers (checked by the desktop e2e), IPC validated in `src/main/electron/ipc.ts`, provider pages never embedded.
+- Packaged-build hardening: "Delete all data" needs a native confirmation; `openExternal` is allowlisted to the four AI sites over https; packaged builds ignore `CHATFLOW_RENDERER_URL` and `CHATFLOW_EXTRA_EXTENSION_IDS` (`CHATFLOW_E2E_CONFIRM` is dev-only); Electron fuses in `electron-builder.yml`: RunAsNode off, NODE_OPTIONS off, `--inspect` off, asar integrity on, load only from asar (cookie encryption on).
+- Residual risk: this is not a PAKE. A malicious local process could send PAIR_INIT while a pairing window is open and collect server proofs for offline guessing of the code. That is bounded by 5 attempts per code, about 60 bits and the 5-minute window. A process that is not racing an open window learns nothing.
 - Diagnostics and crash logs exclude conversation bodies by default.
 - In-page UI lives in a Shadow DOM root so the host page cannot style or easily read it. It still must treat page DOM as untrusted input.
 

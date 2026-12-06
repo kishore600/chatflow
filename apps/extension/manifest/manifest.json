@@ -2,36 +2,75 @@
   "manifest_version": 3,
   "name": "ChatFlow",
   "version": "0.1.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnwasYn87GyuAE2j1mliUUiAXYuPr4+jzJI5NjKhs8TeiWXoxmDaLSsoFDd5L38SLR1jCo7bqqLszTmciaQiwgWFxWVGd2prn8viPdWrdsBMuVWu/JBVzeelZXOPebVWqqodbXp3mWuVRZjeZfBzBiMuKOUMY2IOoBB4KJsqDeKkFPyLufGkgLy6BzlTdXhSvmu/LQaedBibKEZIk2lOkgXbt0mNHLAvL6Px2xKanfIDMxWykoRmdxZE7ubKa+hWssk21eekK2CxrsQgQPLQweIvzlY809uQlQz+gCFeIhongi53EisKj9cy5uLiH5kAHIJ2rCM/QZqmPd4CvEp8cvwIDAQAB",
   "description": "Keep your place in long AI conversations: reading lock, follow latest, and a question navigator.",
   "minimum_chrome_version": "116",
-  "permissions": ["storage"],
+  "permissions": [
+    "storage",
+    "alarms"
+  ],
   "background": {
     "service_worker": "background.js",
     "type": "module"
   },
   "action": {
     "default_title": "ChatFlow",
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png"
+    }
   },
   "content_scripts": [
     {
-      "matches": ["https://chatgpt.com/*", "https://chat.openai.com/*"],
-      "js": ["content.js"],
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://claude.ai/*",
+        "https://gemini.google.com/*",
+        "https://notebooklm.google.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
   ],
   "commands": {
     "toggle-reading-lock": {
-      "suggested_key": { "default": "Alt+Shift+L" },
+      "suggested_key": {
+        "default": "Alt+Shift+L"
+      },
       "description": "Toggle Reading Lock"
     },
     "toggle-navigator": {
-      "suggested_key": { "default": "Alt+Shift+N" },
+      "suggested_key": {
+        "default": "Alt+Shift+N"
+      },
       "description": "Show or hide the question navigator"
     },
     "jump-to-latest": {
-      "suggested_key": { "default": "Alt+Shift+J" },
+      "suggested_key": {
+        "default": "Alt+Shift+J"
+      },
       "description": "Jump to the latest response"
+    },
+    "bookmark-current": {
+      "suggested_key": {
+        "default": "Alt+Shift+B"
+      },
+      "description": "Bookmark the current reading position"
     }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
   }
 }

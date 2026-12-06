@@ -39,6 +39,7 @@ export class FakeLayout {
   viewportHeight: number;
   containerTop: number;
   topInset: number;
+  bottomInset = 0;
   scrollWrites = 0;
 
   private scrollTopValue = 0;
@@ -286,6 +287,7 @@ export function createFakeAdapter(layout: FakeLayout): FakeAdapter {
     },
     getReadingBlocks: (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLElement>("[data-block]")),
     getTopInset: () => layout.topInset,
+    getBottomInset: () => layout.bottomInset,
     getComposer: () => null,
     getStreamingState: () => "unknown",
     observeChanges: () => () => {},

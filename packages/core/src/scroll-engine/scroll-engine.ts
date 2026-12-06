@@ -20,6 +20,26 @@ import {
 export const COMFORTABLE_VIEWPORT_FRACTION = 0.15;
 export const COMFORTABLE_MIN_PX = 16;
 export const COMFORTABLE_MAX_PX = 160;
+
+/**
+ * Where the reader's eyes are, in px below the top inset. It matches the "comfortable"
+ * navigation position, so a message the user just jumped to is the one at the reading line
+ * (used for anchors, bookmarks and the navigator's active item).
+ */
+export function readingLineOffset(viewportHeight: number, topInset = 0, bottomInset = 0): number {
+  return comfortableExtraPx(viewportHeight, topInset, bottomInset) + DEFAULT_READING_LINE_OFFSET;
+}
+
+/**
+ * Px below the top inset where "comfortable" places a message: 15% of the viewport,
+ * clamped, and never past the middle of the space left between the insets. Shared by
+ * navigation and the reading line so the two can't diverge.
+ */
+export function comfortableExtraPx(viewportHeight: number, topInset = 0, bottomInset = 0): number {
+  const available = Math.max(0, viewportHeight - Math.max(0, topInset) - Math.max(0, bottomInset));
+  const extra = Math.min(COMFORTABLE_MAX_PX, Math.max(COMFORTABLE_MIN_PX, viewportHeight * COMFORTABLE_VIEWPORT_FRACTION));
+  return Math.min(extra, available / 2);
+}
 /** A scroll event within this many px of the scrollTop we set is our own. */
 const PROGRAMMATIC_TOLERANCE_PX = 1;
 /** Content wrappers observed for size changes (bounded; never a full-document scan). */
@@ -87,6 +107,12 @@ export class ScrollEngine implements ScrollEngineApi {
   private pointerHeld = false;
 
   private followPaused = false;
+  /**
+   * Message the user last navigated to. Until they scroll by hand, anchors are captured
+   * inside it even if a short message sits entirely above/below the reading line
+   * ("top"/"center" placement).
+   */
+  private navigatedKey: string | null = null;
   private destroyed = false;
 
   constructor(options: ScrollEngineOptions) {
@@ -110,13 +136,15 @@ export class ScrollEngine implements ScrollEngineApi {
   setMode(mode: ReadingMode): void {
     if (this.destroyed) return;
     const changed = mode !== this.mode;
+    // Pause state belongs to a follow session: entering follow starts unpaused.
+    if (changed) this.followPaused = false;
     this.mode = mode;
     this.cancelFrame();
     if (changed) this.emit({ type: "mode-changed", mode });
     if (mode === "lock") {
       this.captureAnchor();
     } else if (mode === "follow") {
-      this.followPaused = false;
+      this.resumeFollow(); // re-selecting follow while paused resumes it
       this.followLatest(false);
     }
     this.refreshObservedElements();
@@ -146,6 +174,7 @@ export class ScrollEngine implements ScrollEngineApi {
     const rect = el.getBoundingClientRect();
     const desired = this.desiredOffset(position, viewport, rect.height);
     this.setScrollTop(container.scrollTop + (rect.top - viewport.top - desired));
+    this.navigatedKey = messageKey;
     this.afterNavigation(messageKey);
     return true;
   }
@@ -153,7 +182,8 @@ export class ScrollEngine implements ScrollEngineApi {
   jumpToLatest(): boolean {
     const container = this.ensureContainer();
     if (!container) return false;
-    if (this.mode === "follow") this.followPaused = false;
+    this.navigatedKey = null;
+    this.resumeFollow();
     this.followLatest(true);
     this.afterNavigation(null);
     return true;
@@ -335,6 +365,7 @@ export class ScrollEngine implements ScrollEngineApi {
   private markUserInput(): void {
     if (this.destroyed) return;
     this.lastUserInputAt = this.now();
+    this.navigatedKey = null;
     if (!this.userActive) {
       this.userActive = true;
       this.cancelFrame();
@@ -371,7 +402,7 @@ export class ScrollEngine implements ScrollEngineApi {
       this.captureAnchor();
       this.refreshObservedElements();
     } else if (this.mode === "follow") {
-      if (this.followPaused && this.isLatestBottomVisible()) this.followPaused = false;
+      if (this.followPaused && this.isLatestBottomVisible()) this.resumeFollow();
       if (!this.followPaused) this.scheduleFrame();
     }
   }
@@ -392,10 +423,7 @@ export class ScrollEngine implements ScrollEngineApi {
     if (this.userActive || this.pointerHeld) {
       // Scroll continuing from user input (incl. momentum) keeps the user in control.
       this.lastUserInputAt = this.now();
-      if (this.mode === "follow" && !this.followPaused && top < this.lastScrollTop - PROGRAMMATIC_TOLERANCE_PX) {
-        this.followPaused = true;
-        this.emit({ type: "follow-paused", reason: "user-scroll" });
-      }
+      if (top < this.lastScrollTop - PROGRAMMATIC_TOLERANCE_PX) this.pauseFollow("user-scroll");
       this.lastScrollTop = top;
       return;
     }
@@ -483,7 +511,7 @@ export class ScrollEngine implements ScrollEngineApi {
     }
 
     const viewport = getViewportRect(container);
-    const lineOffset = Math.max(0, this.adapter.getTopInset()) + DEFAULT_READING_LINE_OFFSET;
+    const lineOffset = Math.max(0, this.adapter.getTopInset()) + this.readingLineOffsetFor(viewport);
     if (resolved.kind === "message") {
       // Block re-rendered beyond recognition: hold the message where it was, then re-anchor.
       this.correctElementTo(resolved.element, state.messageOffset, viewport);
@@ -536,11 +564,12 @@ export class ScrollEngine implements ScrollEngineApi {
     const latest = this.latestMessageElement();
     if (!latest) return container.scrollTop >= getMaxScrollTop(container, viewport) - this.thresholdPx;
     const r = latest.getBoundingClientRect();
-    return r.top + r.height <= viewport.bottom + this.thresholdPx;
+    return r.top + r.height <= this.followBottom(viewport) + this.thresholdPx;
   }
 
   /**
-   * Bring the latest message's bottom edge to the viewport bottom. In automatic follow
+   * Bring the latest message's bottom edge to the viewport bottom, above the adapter's
+   * bottom inset (composer overlay). In automatic follow
    * (`allowUp` false) it only ever scrolls down, so it never yanks the reader upward.
    */
   private followLatest(allowUp: boolean): void {
@@ -553,7 +582,7 @@ export class ScrollEngine implements ScrollEngineApi {
       return;
     }
     const r = latest.getBoundingClientRect();
-    const delta = r.top + r.height - viewport.bottom;
+    const delta = r.top + r.height - this.followBottom(viewport);
     if (delta > 0.5 || (allowUp && Math.abs(delta) > 0.5)) {
       this.setScrollTop(container.scrollTop + delta);
     }
@@ -568,31 +597,43 @@ export class ScrollEngine implements ScrollEngineApi {
     } else if (this.mode === "follow" && messageKey !== null) {
       const messages = this.adapter.getMessages();
       const latestKey = messages[messages.length - 1]?.key;
-      if (messageKey !== latestKey && !this.followPaused) {
-        this.followPaused = true;
-        this.emit({ type: "follow-paused", reason: "user-scroll" });
-      } else if (messageKey === latestKey) {
-        this.followPaused = false;
-      }
+      if (messageKey === latestKey) this.resumeFollow();
+      else this.pauseFollow("navigation");
     }
+  }
+
+  /** Client-space y that the latest content's bottom must stay above. */
+  private followBottom(viewport: ViewportRect): number {
+    return viewport.bottom - Math.max(0, this.adapter.getBottomInset());
+  }
+
+  private pauseFollow(reason: "user-scroll" | "navigation"): void {
+    if (this.mode !== "follow" || this.followPaused) return;
+    this.followPaused = true;
+    this.emit({ type: "follow-paused", reason });
+  }
+
+  private resumeFollow(): void {
+    if (this.mode !== "follow" || !this.followPaused) return;
+    this.followPaused = false;
+    this.emit({ type: "follow-resumed" });
+  }
+
+  private readingLineOffsetFor(viewport: ViewportRect): number {
+    return readingLineOffset(viewport.height, this.adapter.getTopInset(), this.adapter.getBottomInset());
   }
 
   private desiredOffset(position: PositionPreference, viewport: ViewportRect, elementHeight: number): number {
     const inset = Math.max(0, this.adapter.getTopInset());
-    const available = Math.max(0, viewport.height - inset);
+    const available = Math.max(0, viewport.height - inset - Math.max(0, this.adapter.getBottomInset()));
     switch (position) {
       case "top":
         return inset;
       case "center":
         // Taller-than-viewport messages fall back to "top" so their start stays visible.
         return elementHeight >= available ? inset : inset + (available - elementHeight) / 2;
-      case "comfortable": {
-        const extra = Math.min(
-          COMFORTABLE_MAX_PX,
-          Math.max(COMFORTABLE_MIN_PX, viewport.height * COMFORTABLE_VIEWPORT_FRACTION),
-        );
-        return Math.min(inset + extra, inset + available / 2);
-      }
+      case "comfortable":
+        return inset + comfortableExtraPx(viewport.height, inset, this.adapter.getBottomInset());
     }
   }
 
@@ -628,7 +669,14 @@ export class ScrollEngine implements ScrollEngineApi {
   private anchorContext(): AnchorContext | null {
     const container = this.ensureContainer();
     if (!container) return null;
-    return { adapter: this.adapter, container, conversationKey: this.conversationKey, now: Date.now };
+    return {
+      adapter: this.adapter,
+      container,
+      conversationKey: this.conversationKey,
+      now: Date.now,
+      readingLineOffset: this.readingLineOffsetFor(getViewportRect(container)),
+      preferMessageKey: this.navigatedKey ?? undefined,
+    };
   }
 
   private adoptCapture(captured: CapturedAnchor): void {

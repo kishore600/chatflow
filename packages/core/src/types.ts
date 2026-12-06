@@ -19,13 +19,16 @@ export type ScrollEngineEvent =
   | { type: "anchor-restored"; messageKey: string; correctionPx: number }
   | { type: "anchor-fallback"; fromMessageKey: string; toMessageKey: string }
   | { type: "anchor-lost"; messageKey: string }
-  | { type: "follow-paused"; reason: "user-scroll" }
+  | { type: "follow-paused"; reason: "user-scroll" | "navigation" }
+  | { type: "follow-resumed" }
   | { type: "user-scroll-started" }
   | { type: "user-scroll-ended" };
 
 /** Public surface of the scroll engine; implemented in ./scroll-engine. */
 export interface ScrollEngineApi {
   getMode(): ReadingMode;
+  /** True in follow mode after the user scrolled away or navigated; the UI shows "Jump to latest". */
+  isFollowPaused(): boolean;
   /** lock captures a fresh anchor at the current viewport; follow sticks to the latest message. */
   setMode(mode: ReadingMode): void;
   getAnchor(): ReadingAnchor | null;

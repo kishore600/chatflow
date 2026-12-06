@@ -1,0 +1,65 @@
+<!-- Synthetic fixture: modeled on NotebookLM's three-pane Angular DOM. Not captured from the live site. -->
+<div id="app">
+  <header class="notebook-header"><span class="notebook-title">Research notebook</span></header>
+  <div class="panes">
+    <source-picker id="sources">
+      <h2>Sources</h2>
+      <p>SOURCES-PANE-TEXT Quarterly report.pdf</p>
+      <chat-message><div class="from-user-container">SOURCES-DECOY should never be a message</div></chat-message>
+    </source-picker>
+    <chat-panel id="chat">
+      <div class="chat-panel-header" id="chat-header">Chat</div>
+      <div class="chat-panel-content" id="scroller">
+        <div class="chat-message-pair">
+          <chat-message>
+            <div class="from-user-container">
+              <div class="message-text-content">   What are   the key
+                findings? </div>
+            </div>
+          </chat-message>
+          <chat-message>
+            <div class="to-user-container">
+              <mat-card-content>
+                <div class="message-text-content">
+                  <h2>Findings</h2>
+                  <p>Revenue grew <button class="citation-marker" aria-label="Citation 1">1</button> strongly.</p>
+                  <ul>
+                    <li>First point<ul><li>nested point</li></ul></li>
+                    <li><p>Second point</p></li>
+                  </ul>
+                  <blockquote><p>A quoted passage.</p></blockquote>
+                  <pre><code>x = 1</code></pre>
+                  <table><tbody><tr><td><p>cell</p></td></tr></tbody></table>
+                  <div class="citation-footer"><button><p>Save to note</p></button></div>
+                </div>
+              </mat-card-content>
+            </div>
+          </chat-message>
+        </div>
+        <div class="chat-message-pair">
+          <chat-message>
+            <div class="from-user-container">
+              <div class="message-text-content">Summarize the methodology section in detail, covering sampling, instruments, and limitations of the study design</div>
+            </div>
+          </chat-message>
+          <chat-message>
+            <div class="to-user-container">
+              <div class="thinking-message">Thinking...</div>
+              <div class="message-text-content"><p>The methodology uses</p></div>
+            </div>
+          </chat-message>
+        </div>
+      </div>
+      <div class="query-box" id="query-box">
+        <textarea class="query-box-input" aria-label="Query box"></textarea>
+        <button aria-label="Submit">Submit</button>
+      </div>
+    </chat-panel>
+    <studio-panel id="studio">
+      <h2>Studio</h2>
+      <p>STUDIO-PANE-TEXT Audio Overview</p>
+      <div class="to-user-container">STUDIO-DECOY should never be a message</div>
+      <textarea class="studio-notes"></textarea>
+    </studio-panel>
+  </div>
+</div>

@@ -1,47 +1,56 @@
 # ChatFlow Testing
 
-Status: draft. Source of truth: `SPEC.md` (sections 15, 18). The test tooling below is partly in place: Vitest, jsdom, ESLint, and TypeScript are configured at the root; Playwright and the adapter fixtures are planned.
+Status: measured 2026-12-06. Source of truth: `SPEC.md` (sections 15, 18).
 
-## Test layers
+## Suites and current counts
 
-| Layer | Tool | Scope | Status |
+| Layer | Tool | Command | Count |
 |---|---|---|---|
-| Unit | Vitest + jsdom | Pure logic: anchor model, ordinal handling, navigator state, settings, storage schema. Layout is stubbed (no real geometry in jsdom) | In place (`vitest.config.ts`) |
-| Adapter fixture | Vitest + jsdom | Each platform adapter run against synthetic HTML snapshots in `tests/adapter-fixtures/<platform>/` | Planned; directory exists, empty |
-| Real layout | Playwright (Chromium) | Scroll restoration, anchor stability, and resize/zoom against real layout | Planned; no config yet |
-| Manual | Chrome + real ChatGPT account | Scenarios from SPEC 15.1 that need a live, changing site | Checklist below |
+| Unit + adapter fixtures | Vitest + jsdom | `pnpm test` | **504 tests in 21 files** (core, messaging handshake/pairing, desktop main + renderer, extension, adapter registry and the four adapters) |
+| Scroll engine, real layout | Playwright (Chromium) | `pnpm test:e2e` | **10** (nested and document scrollers) |
+| Extension e2e | Playwright + built extension | `pnpm test:extension` (or `npx playwright test -c tests/extension-e2e` after `pnpm build`) | **13**: `extension.spec.ts` (attach, Reading Lock, Manual, jump to latest, never submits, command validation, options/onboarding) and `platforms.spec.ts` (all four sites) |
+| Desktop e2e | Playwright + Electron + Chromium extension | `pnpm test:desktop-e2e` (or `npx playwright test -c tests/desktop-e2e` after `pnpm build`) | **12** in `desktop.spec.ts` |
+| Packaged smoke | Playwright runner + spawned binary | `npx playwright test -c tests/desktop-e2e packaged.spec.ts` | **2** in `packaged.spec.ts` (skipped if there is no packaged build for the OS/arch) |
+| Static | tsc, eslint | `pnpm typecheck`, `pnpm lint` | clean |
+| Everything | | `pnpm test:all` | |
+| Manual | Real Chrome, real accounts, both OSes | checklists below | not yet done |
+
+`desktop.spec.ts` runs the real Electron app and a real Chromium with the real extension, paired through the UI over the real WebSocket: onboarding, pairing, tab detection, Reading Lock from the panel, navigator jump, bookmarks fetched on demand, jump to latest, never-submits, global shortcut registration, renderer has no Node access, web origins rejected, link survives the idle timeout (about 1.3 min), unpair. `packaged.spec.ts` smoke-tests the packaged app from `apps/desktop/release`. Because the Electron fuses disable `--inspect` and RunAsNode, Playwright's Electron attach does not work on it: the test spawns the binary and speaks the protocol to its loopback socket with the pinned extension origin.
+
+Notes:
+- Desktop e2e needs `pnpm build` first (the script does it) and free ports 47615-47617. If they are busy, stop the other ChatFlow instance; do not change the ports.
+- Env vars the desktop app reads (`apps/desktop/src/main/env.ts`, `main.ts`): `CHATFLOW_USER_DATA_DIR` (data folder), `CHATFLOW_PORTS` (comma list; `0` = any free port), `CHATFLOW_RENDERER_URL` (loopback dev server), `CHATFLOW_EXTRA_EXTENSION_IDS` (extra allowed extension ids), `CHATFLOW_E2E_CONFIRM=1` (skips the native delete confirmation), `CHATFLOW_DISABLE_UPDATES=1`. Packaged builds ignore `CHATFLOW_RENDERER_URL` and `CHATFLOW_EXTRA_EXTENSION_IDS`, and `CHATFLOW_E2E_CONFIRM` is dev-only.
+- All sites are tested only against synthetic fixtures served at the real hostnames via request interception. No test touches a real provider.
+- The Playwright suites have only been run on macOS.
 
 Rules:
 
 - jsdom has no layout engine. Never assert on pixel offsets in Vitest. Stub `getBoundingClientRect` and `scrollTop` and test the logic only.
-- Fixtures are synthetic. Do not commit copies of real conversations, cookies, or account data. Fixtures contain invented text only.
-- Vitest's `include` currently covers `packages/**`, `apps/**`, and `tests/unit/**`. Adapter fixture tests must either live under `tests/unit/` or the include glob must be extended to `tests/adapter-fixtures/**`. Decide once and document it.
+- Fixtures are synthetic. Do not commit copies of real conversations, cookies, or account data.
+- Vitest runs tests under `packages/**` and `apps/**` (`vitest.config.ts`); the fixture HTML lives in `tests/adapter-fixtures/<platform>/`.
 
 ## Adapter fixture tests
 
 Each adapter ships with a fixture set in `tests/adapter-fixtures/<platform>/`:
 
-- `short-answer.html`, `long-answer.html`, `streaming.html`, `regenerated.html`, `virtualized-list.html`, and similar snapshots.
-- Each fixture has a sibling expectations file (for example, expected user-question count, ordinals, and labels).
+- Current fixtures: `normal-conversation`, `no-conversation`, `changed-layout` for every platform, plus `no-message-ids` (ChatGPT), `streaming` (Claude), `no-container-ids` (Gemini), `empty-notebook` (NotebookLM). Streaming without duplicates, regenerated and virtualized-list fixtures are still to add.
 - A fixture test checks detection, ordinals, duplicate suppression during rerenders, and that the adapter reports low confidence when selectors are missing.
 
 Fixtures are updated when a provider changes its DOM. The update is a deliberate PR with the reason in the description.
 
-## Planned Playwright real-layout tests
+## Real-layout coverage and gaps
 
-When added, Playwright tests should cover:
+Covered by `tests/scroll-e2e`: anchor held during streaming, user scroll wins then re-anchors, Follow Latest and pause, composer bottom inset, comfortable jump below a sticky header. Still to add or check manually:
 
-- Reading Lock keeps the same block at roughly the same viewport offset while a streamed answer grows.
-- Manual scroll during streaming pauses correction without fighting the user.
 - Window resize and browser zoom (100%, 150%) keep the anchor.
-- Nested scroll containers and sticky headers.
-- Navigator jump lands on the right message and highlights it.
+- Real nested scrollers (code blocks, tables) on live sites.
+- Navigator jump highlight on live sites.
 
-Playwright runs against local fixture pages served from `localhost`. They must not sign in to any real provider.
+Playwright must never sign in to any real provider.
 
-## Manual checklist: real ChatGPT (SPEC 15.1)
+## Manual checklist: each real site (SPEC 15.1)
 
-Run on Chrome, Windows and macOS, with a real ChatGPT account. Do not record account data or conversation text in test notes; note message positions instead.
+Run on Chrome, Windows and macOS, once per site (ChatGPT, Claude, Gemini, NotebookLM) with a real account. None of these have been run yet. Do not record account data or conversation text in test notes; note message positions instead.
 
 | Scenario | How to test | Expected | Status |
 |---|---|---|---|
@@ -110,10 +119,11 @@ Run from the repository root:
 pnpm test        # vitest run: unit and adapter fixture tests
 pnpm typecheck   # tsc -p tsconfig.json --noEmit
 pnpm lint        # eslint .
-pnpm build       # builds all apps/* packages
+pnpm build       # extension + desktop
+pnpm test:all    # all of the above plus every Playwright suite
 ```
 
-Before opening a PR, run all four. A change is not ready if any of them fails.
+Before releasing, run `pnpm test:all`. Before a PR, at least the first three. A change is not ready if any of them fails.
 
 ## Risk-driven test priorities (SPEC 18)
 

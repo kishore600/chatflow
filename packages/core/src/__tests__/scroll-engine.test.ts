@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScrollEngineEvent } from "../types";
-import { ScrollEngine, createScrollEngine } from "../scroll-engine";
+import { ScrollEngine, comfortableExtraPx, createScrollEngine, readingLineOffset } from "../scroll-engine";
 import { FakeResizeObserver, buildConversation, createHarness, type Harness, type LayoutOptions } from "./harness";
 
 // Layout: message i top = 240*i, height 220; block j top = 240*i + 10 + 50*j. Content height 2380.
+// Reading line (500px viewport) = topInset + 75 (15%) + 12 = topInset + 87.
 const IDLE_MS = 600;
 
 function setup(layoutOptions: LayoutOptions = {}, thresholdPx = 4) {
@@ -50,7 +51,8 @@ describe("ScrollEngine", () => {
       ctx.h.layout.container.scrollTop = 550;
       ctx.engine.setMode("lock");
       expect(ctx.types()).toEqual(["mode-changed", "anchor-captured"]);
-      expect(ctx.engine.getAnchor()).toMatchObject({ messageKey: "m2", blockIndex: 1, viewportOffset: -10 });
+      // line = content y 637 → m2 block 2 (590..640)
+      expect(ctx.engine.getAnchor()).toMatchObject({ messageKey: "m2", blockIndex: 2, viewportOffset: 40, messageOrdinal: 2 });
     });
 
     it("corrects drift when content is inserted above the anchor (one rAF, coalesced)", () => {
@@ -112,10 +114,10 @@ describe("ScrollEngine", () => {
       old.replaceWith(clone);
       engine.notifyContentChanged();
       h.settle();
-      const now = h.layout.blocks("m2")[2]!;
-      expect(now.textContent).toBe("message 2 paragraph 1 lorem ipsum");
+      const now = h.layout.blocks("m2")[3]!;
+      expect(now.textContent).toBe("message 2 paragraph 2 lorem ipsum");
       expect(h.layout.offsetOf(now)).toBe(before);
-      expect(engine.getAnchor()?.blockIndex).toBe(2);
+      expect(engine.getAnchor()?.blockIndex).toBe(3);
     });
 
     it("never corrects while the user scrolls, then re-captures after idle (user wins)", () => {
@@ -133,8 +135,8 @@ describe("ScrollEngine", () => {
       expect(types()).toEqual(["user-scroll-started"]);
       vi.advanceTimersByTime(1);
       expect(types()).toEqual(["user-scroll-started", "user-scroll-ended", "anchor-captured"]);
-      // reading line = 900 + 12 → content y 912 (m3 starts at 720+100 = 820 → block 1 at 880..930)
-      expect(engine.getAnchor()).toMatchObject({ messageKey: "m3", blockIndex: 1, viewportOffset: -20 });
+      // reading line = 900 + 87 → content y 987 (m3 starts at 720+100 = 820 → block 3 at 980..1030)
+      expect(engine.getAnchor()).toMatchObject({ messageKey: "m3", blockIndex: 3, viewportOffset: 80 });
 
       // Lock now holds the new position.
       const before = h.layout.offsetOf(anchorEl()!);
@@ -208,11 +210,11 @@ describe("ScrollEngine", () => {
       expect(events[0]).toEqual({ type: "anchor-fallback", fromMessageKey: "m2", toMessageKey: "m3" });
       expect(events[1]).toMatchObject({ type: "anchor-captured", anchor: { messageKey: "m3" } });
       // The surviving message is placed at the reading line.
-      expect(h.layout.offsetOf(h.layout.message("m3"))).toBe(12);
+      expect(h.layout.offsetOf(h.layout.message("m3"))).toBe(87);
     });
 
     it("falls back to the previous message when the last message is removed", () => {
-      const { h, engine, events } = lockAt(1880);
+      const { h, engine, events } = lockAt(1800); // line = content y 1887 → m7 (1680..1900)
       expect(engine.getAnchor()?.messageKey).toBe("m7");
       h.layout.message("m7").remove();
       h.layout.message("m8").remove();
@@ -234,7 +236,7 @@ describe("ScrollEngine", () => {
 
     it("works with the document scroller", () => {
       const { h, engine, anchorEl } = lockAt(550, { kind: "document" });
-      expect(engine.getAnchor()).toMatchObject({ messageKey: "m2", blockIndex: 1, viewportOffset: -10 });
+      expect(engine.getAnchor()).toMatchObject({ messageKey: "m2", blockIndex: 2, viewportOffset: 40 });
       const before = h.layout.offsetOf(anchorEl()!);
       h.layout.insertBlock("m1", 1, { h: 64 });
       engine.notifyContentChanged();
@@ -322,6 +324,96 @@ describe("ScrollEngine", () => {
     });
   });
 
+  describe("Follow Latest: bottom inset and pause/resume events", () => {
+    function followWithInset(bottomInset: number) {
+      ctx = setup();
+      ctx.h.layout.bottomInset = bottomInset;
+      ctx.h.layout.addSpacer(120); // provider padding below the thread, like a real composer gap
+      ctx.engine.setMode("follow");
+      ctx.events.length = 0;
+      return ctx;
+    }
+    const bottomOf = (h: Harness, key: string) => {
+      const r = h.layout.message(key).getBoundingClientRect();
+      return r.top + r.height - 40;
+    };
+
+    it("keeps the latest content's bottom above the composer overlay while streaming", () => {
+      const { h, engine } = followWithInset(80);
+      expect(bottomOf(h, "m9")).toBe(420);
+      const last = h.layout.blocks("m9")[3]!;
+      for (let i = 1; i <= 4; i++) {
+        h.layout.setHeight(last, 50 + i * 30);
+        engine.notifyContentChanged();
+        h.frame();
+        expect(bottomOf(h, "m9")).toBe(420);
+      }
+    });
+
+    it("jumpToLatest respects the bottom inset and emits follow-resumed", () => {
+      const { h, engine, events } = followWithInset(80);
+      h.layout.userWheelScrollTo(300);
+      h.frame();
+      vi.advanceTimersByTime(IDLE_MS);
+      expect(events).toContainEqual({ type: "follow-paused", reason: "user-scroll" });
+      expect(engine.isFollowPaused()).toBe(true);
+      events.length = 0;
+      expect(engine.jumpToLatest()).toBe(true);
+      expect(bottomOf(h, "m9")).toBe(420);
+      expect(events).toEqual([{ type: "follow-resumed" }]);
+      expect(engine.isFollowPaused()).toBe(false);
+    });
+
+    it("scrollToMessage pauses with reason navigation; navigating to the latest resumes", () => {
+      const { engine, events } = followWithInset(0);
+      engine.scrollToMessage("m3", "top");
+      engine.scrollToMessage("m4", "top"); // already paused: no duplicate event
+      expect(events).toEqual([{ type: "follow-paused", reason: "navigation" }]);
+      expect(engine.isFollowPaused()).toBe(true);
+      engine.scrollToMessage("m9", "top");
+      expect(events[1]).toEqual({ type: "follow-resumed" });
+      expect(engine.isFollowPaused()).toBe(false);
+    });
+
+    it("emits follow-resumed when the user scrolls back to the bottom", () => {
+      const { h, engine, types } = followWithInset(80);
+      h.layout.userWheelScrollTo(1000);
+      h.frame();
+      vi.advanceTimersByTime(IDLE_MS);
+      h.layout.userWheelScrollTo(h.layout.maxScrollTop());
+      h.frame();
+      vi.advanceTimersByTime(IDLE_MS);
+      expect(types()).toEqual([
+        "user-scroll-started",
+        "follow-paused",
+        "user-scroll-ended",
+        "user-scroll-started",
+        "user-scroll-ended",
+        "follow-resumed",
+      ]);
+      expect(engine.isFollowPaused()).toBe(false);
+    });
+
+    it("setMode('follow') resumes a paused follow; entering follow from another mode does not emit resumed", () => {
+      const { engine, types } = followWithInset(0);
+      engine.scrollToMessage("m2", "top");
+      engine.setMode("follow");
+      expect(types()).toEqual(["follow-paused", "follow-resumed"]);
+      ctx.events.length = 0;
+      engine.setMode("lock");
+      expect(engine.isFollowPaused()).toBe(false);
+      engine.setMode("follow");
+      expect(types()).not.toContain("follow-resumed");
+    });
+
+    it("center position accounts for the bottom inset", () => {
+      ctx = setup({ topInset: 60 });
+      ctx.h.layout.bottomInset = 80;
+      ctx.engine.scrollToMessage("m5", "center");
+      expect(ctx.h.layout.offsetOf(ctx.h.layout.message("m5"))).toBe(60 + (500 - 60 - 80 - 220) / 2);
+    });
+  });
+
   describe("Manual", () => {
     it("never repositions automatically", () => {
       ctx = setup();
@@ -381,6 +473,37 @@ describe("ScrollEngine", () => {
       expect(engine.getAnchor()?.messageKey).toBe("m4");
     });
 
+    it.each(["top", "center", "comfortable"] as const)(
+      "captureAnchor right after scrollToMessage(%s) lands in the target message, even a short one",
+      (position) => {
+        const { h, engine } = ctx;
+        // Short one-line question (40px tall) followed by a long answer.
+        h.layout.addMessage("q", [{ h: 20, text: "short question?" }], { role: "user", before: "m6" });
+        for (const key of ["m3", "q", "m7"]) {
+          expect(engine.scrollToMessage(key, position)).toBe(true);
+          expect(engine.captureAnchor()?.messageKey).toBe(key);
+        }
+      },
+    );
+
+    it("comfortable placement puts the target under the reading line without needing a preference", () => {
+      const { h, engine } = ctx;
+      engine.scrollToMessage("m5", "comfortable");
+      const line = 60 + readingLineOffset(500, 60, 0);
+      const r = h.layout.message("m5").getBoundingClientRect();
+      expect(line).toBeGreaterThan(r.top - 40);
+      expect(line).toBeLessThan(r.top - 40 + r.height);
+    });
+
+    it("drops the navigation preference once the user scrolls by hand", () => {
+      const { h, engine } = ctx;
+      h.layout.addMessage("q", [{ h: 20, text: "short question?" }], { role: "user", before: "m6" });
+      engine.scrollToMessage("q", "top");
+      h.layout.userWheelScrollTo(h.layout.scrollTop + 1);
+      h.frame();
+      expect(engine.captureAnchor()?.messageKey).toBe("m6");
+    });
+
     it("pauses Follow Latest when navigating to an older message", () => {
       const { engine, types } = ctx;
       engine.setMode("follow");
@@ -388,6 +511,16 @@ describe("ScrollEngine", () => {
       engine.scrollToMessage("m2", "comfortable");
       expect(types()).toEqual(["follow-paused"]);
       expect(engine.isFollowPaused()).toBe(true);
+    });
+  });
+
+  describe("readingLineOffset", () => {
+    it("matches the comfortable placement, including the half-of-available cap for large insets", () => {
+      expect(readingLineOffset(500)).toBe(75 + 12);
+      expect(readingLineOffset(2000)).toBe(160 + 12); // max clamp
+      expect(readingLineOffset(60)).toBe(16 + 12); // min clamp
+      expect(comfortableExtraPx(500, 400, 0)).toBe(50); // available 100 → capped at 50
+      expect(readingLineOffset(500, 400, 0)).toBe(62);
     });
   });
 

@@ -5,3 +5,6 @@ coverage/
 .DS_Store
 test-results/
 playwright-report/
+release/
+apps/desktop/release/
+.vitest/

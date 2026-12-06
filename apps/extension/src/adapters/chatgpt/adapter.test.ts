@@ -245,6 +245,46 @@ describe("scroll container and top inset", () => {
   });
 });
 
+describe("bottom inset", () => {
+  it("0 when composer sits below the scroller (normal flow)", () => {
+    load(normal);
+    const scroller = document.querySelector<HTMLElement>("#scroller")!;
+    stubScroller(scroller);
+    scroller.getBoundingClientRect = () => rect(0, 500);
+    document.querySelector("form")!.getBoundingClientRect = () => rect(500, 580);
+    expect(createChatGptAdapter().getBottomInset()).toBe(0);
+  });
+  it("overlap with a floating composer", () => {
+    load(normal);
+    const scroller = document.querySelector<HTMLElement>("#scroller")!;
+    stubScroller(scroller);
+    scroller.getBoundingClientRect = () => rect(0, 500);
+    const form = document.querySelector<HTMLElement>("form")!;
+    form.style.position = "absolute";
+    form.getBoundingClientRect = () => rect(420, 520);
+    expect(createChatGptAdapter().getBottomInset()).toBe(80);
+  });
+  it("uses the viewport when only the document scrolls", () => {
+    load(normal);
+    const form = document.querySelector<HTMLElement>("form")!;
+    form.style.position = "fixed";
+    form.getBoundingClientRect = () => rect(window.innerHeight - 90, window.innerHeight);
+    expect(createChatGptAdapter().getBottomInset()).toBe(90);
+  });
+  it("0 for a static composer inside the scroller, and with no composer", () => {
+    load(normal);
+    const scroller = document.querySelector<HTMLElement>("#scroller")!;
+    stubScroller(scroller);
+    scroller.getBoundingClientRect = () => rect(0, 500);
+    const form = document.querySelector<HTMLElement>("form")!;
+    scroller.appendChild(form);
+    form.getBoundingClientRect = () => rect(420, 500);
+    expect(createChatGptAdapter().getBottomInset()).toBe(0);
+    form.remove();
+    expect(createChatGptAdapter().getBottomInset()).toBe(0);
+  });
+});
+
 describe("health", () => {
   it("ready for a full page", () => {
     load(normal);

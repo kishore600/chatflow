@@ -36,6 +36,12 @@ export interface PlatformAdapter {
   /** Height in px of sticky headers overlapping the top of the scroll viewport. */
   getTopInset(): number;
 
+  /**
+   * Height in px of UI overlapping the bottom of the scroll viewport (typically a floating
+   * composer). Follow Latest keeps new text above it. 0 when nothing overlaps.
+   */
+  getBottomInset(): number;
+
   /** The provider's own message input. Only focused, never submitted. */
   getComposer(): HTMLElement | null;
 

@@ -66,3 +66,15 @@ export const COMPOSERS: readonly string[] = [
 
 /** Candidate sticky/fixed page headers, in priority order. */
 export const HEADERS: readonly string[] = ["#page-header", "main header", "header"];
+
+/**
+ * Composer container (UNVERIFIED), in priority order. Used for getBottomInset():
+ * the floating composer block that overlaps the bottom of the scroll viewport.
+ * :has() is wrapped in try/catch by the adapter; plain `form` is the fallback.
+ */
+export const COMPOSER_CONTAINERS: readonly string[] = [
+  "form:has(#prompt-textarea)",
+  "#thread-bottom-container",
+  "form:has(div.ProseMirror[contenteditable])",
+  "main form",
+];

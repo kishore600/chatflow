@@ -9,6 +9,7 @@
   "dependencies": {
     "@chatflow/shared-types": "workspace:*",
     "@chatflow/adapter-contracts": "workspace:*",
-    "@chatflow/core": "workspace:*"
+    "@chatflow/core": "workspace:*",
+    "@chatflow/messaging": "workspace:*"
   }
 }

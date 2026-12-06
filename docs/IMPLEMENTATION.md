@@ -2,19 +2,19 @@
 
 Source: [SPEC.md](../SPEC.md) §9, §16, §20. Related: [PRD.md](PRD.md), [ARCHITECTURE.md](ARCHITECTURE.md), [UI-UX.md](UI-UX.md), [TESTING.md](TESTING.md), [PRIVACY.md](PRIVACY.md), [PLATFORM-COMPATIBILITY.md](PLATFORM-COMPATIBILITY.md).
 
-**Current status: Phase 0/1 in progress.** Monorepo and type contracts exist; the ChatGPT adapter, scroll engine and extension shell are being built.
+**Current status (2026-12-06): Phases 0-5 built; Phase 6 not started. Version 0.1.0, unsigned.** Nothing has been verified on the live sites; Windows build not run on Windows.
 
 ## 1. Phase plan (SPEC §16)
 
 | Phase | Scope | Exit condition | Status |
 |---|---|---|---|
-| 0 Feasibility and spec | Permissions and URLs, inspect ChatGPT structure, prototype anchor restoration, validate loopback comms, write docs | Prototype preserves an anchor on a real ChatGPT conversation without any AI API | In progress (docs, contracts done; real-page validation and loopback check pending) |
-| 1 ChatGPT extension MVP | MV3 extension, ChatGPT adapter, message detection, Reading Lock, manual override, Follow Latest, timeline, jump-to-question, minimal popup | Core use case reliable on long ChatGPT conversations | In progress |
-| 2 Desktop companion MVP | Electron main/renderer, floating panel, tray/menu bar, authenticated local service, pairing, active-tab status, global shortcuts, preferences | Desktop controls the ChatGPT tab via the extension | Not started |
-| 3 Multi-platform adapters | Claude, Gemini, NotebookLM, one at a time with fixtures | Each has its own passing compatibility suite | Not started |
-| 4 Productivity | Bookmarks, notes, metadata search, history, export/delete, onboarding | Users can organize and revisit locations | Not started |
-| 5 Release hardening | Packaging, signing/notarization, updates, crash handling, a11y, multi-monitor, uninstall cleanup | Installers pass release checklist | Not started |
-| 6 Native integrations (optional) | Claude Desktop, ChatGPT Desktop, UIA, macOS Accessibility | Each separately tested; do not delay browser product | Not started |
+| 0 Feasibility and spec | Permissions and URLs, inspect ChatGPT structure, prototype anchor restoration, validate loopback comms, write docs | Prototype preserves an anchor on a real ChatGPT conversation without any AI API | Docs and contracts done. Loopback comms validated by the real desktop e2e. **Real-page validation not done** (synthetic fixtures only) |
+| 1 ChatGPT extension MVP | MV3 extension, ChatGPT adapter, Reading Lock, manual override, Follow Latest, navigator, popup | Core use case reliable on long ChatGPT conversations | Built and fixture/e2e tested. **Live ChatGPT not verified** |
+| 2 Desktop companion MVP | Electron main/renderer, floating panel, tray/menu bar, authenticated local service, pairing, active-tab status, global shortcuts, preferences | Desktop controls the ChatGPT tab via the extension | Built. Real Electron + real Chromium extension e2e passes (12 tests) |
+| 3 Multi-platform adapters | Claude, Gemini, NotebookLM, one at a time with fixtures | Each has its own passing compatibility suite | Built: fixture suites and per-platform e2e pass. **Live sites not verified** |
+| 4 Productivity | Bookmarks, notes, history, export/delete, onboarding | Users can organize and revisit locations | Built (bookmarks with notes, history, export/delete, onboarding in both apps). Desktop bookmark search included; no cross-conversation text search |
+| 5 Release hardening | Packaging, signing/notarization, updates, crash handling, a11y, multi-monitor, uninstall cleanup | Installers pass release checklist | Partly done: unsigned mac/Windows installers, crash/log handling, bounds handling, uninstall cleanup, updater plumbing. **Signing, notarization, update feed, Windows run-test, manual a11y/multi-monitor passes remain** ([RELEASE.md](RELEASE.md)) |
+| 6 Native integrations (optional) | Claude Desktop, ChatGPT Desktop, UIA, macOS Accessibility | Each separately tested | Not started; not supported |
 
 At the end of every phase (SPEC §20): summarize what works, list changed files, run tests and report, document limitations, name the next task.
 
@@ -25,10 +25,12 @@ At the end of every phase (SPEC §20): summarize what works, list changed files,
 | 1 | **pnpm workspace** (`apps/*`, `packages/*`) | Matches SPEC §8.1; strict dependency graph; `workspace:*` links for internal packages |
 | 2 | **TypeScript pinned to `~5.9`** | The TS 7 native compiler is released, but typescript-eslint does not support it yet. Revisit when it does |
 | 3 | **Internal packages consumed as TS source** (`exports` point to `src/index.ts`); no per-package build step | Removes build ordering and stale-dist problems. Bundler (esbuild) and Vitest both read TS directly. `tsc --noEmit` at the root does the type checking |
-| 4 | **Extension bundled with esbuild directly, not Vite** | MV3 content scripts must be classic (non-module) scripts, so one IIFE bundle per entry is simplest. A custom `build.mjs` does exactly that. Vite remains the plan for React UIs (popup/options, desktop renderer) when they exist |
+| 4 | **Extension bundled with esbuild directly, not Vite** | MV3 content scripts must be classic (non-module) scripts, so one IIFE bundle per entry is simplest. A custom `build.mjs` does exactly that. The extension popup, options and onboarding pages are plain DOM (esbuild too); Vite is used only for the desktop React renderer |
 | 5 | **Prototype in-page navigator is plain DOM in a Shadow DOM root; no React in the content script yet** | Style isolation from the host page, small bundle, no framework in the page context. Revisit as UI grows |
 | 6 | **Vitest + jsdom with stubbed layout** for unit tests; real-layout tests via Playwright (`tests/scroll-e2e`, `tests/extension-e2e`) | jsdom has no layout, so tests stub `getBoundingClientRect`, `scrollTop`, etc. to exercise engine logic deterministically. Real scroll behaviour needs a real browser; see [TESTING.md](TESTING.md) |
-| 7 | **Desktop (Electron) not started**; `apps/desktop` reserved for Phase 2 | SPEC §20: browser product first, do not build both transports prematurely |
+| 7 | **Desktop = Electron 45**, main process bundled with esbuild, renderer with Vite + React; `node:sqlite` for storage; loopback WebSocket (`ws`) as the only transport | Native Messaging not built, per SPEC "do not build both" |
+| 8 | **Bookmarks and history are owned by the extension**; the desktop stores no bookmarks (it fetches them on demand with LIST_BOOKMARKS) and keeps only its own settings/device list | Resolves the authority question; standalone extension keeps working |
+| 9 | **Mutual HMAC challenge-response; per-device keys. Desktop encrypts keys with the OS keychain (safeStorage); extension keeps a non-extractable CryptoKey in IndexedDB** | Closes the pairing-storage open item |
 
 Root scripts: `build` (extension bundle), `test` (vitest run), `typecheck` (`tsc -p tsconfig.json --noEmit`), `lint` (eslint), `format` (prettier). `tsconfig.base.json` is strict with `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, `isolatedModules`, Bundler resolution.
 
@@ -36,50 +38,34 @@ Root scripts: `build` (extension bundle), `test` (vitest run), `typecheck` (`tsc
 
 ```text
 chatflow/
-├── SPEC.md                      source of truth
-├── package.json                 root scripts and dev tooling
-├── pnpm-workspace.yaml          apps/*, packages/*
-├── tsconfig.base.json           strict shared config
-├── tsconfig.json                root typecheck
-├── eslint.config.js
-├── vitest.config.ts
 ├── apps/
-│   └── extension/               @chatflow/extension (MV3), build.mjs via esbuild
-│       ├── manifest/
-│       └── src/                 content, background, popup, adapters (growing)
-├── packages/
-│   ├── shared-types/            provider-agnostic types, DEFAULT_SETTINGS
-│   ├── adapter-contracts/       PlatformAdapter, AdapterHealth
-│   └── core/                    scroll engine API/types (src/types.ts) and implementation
-├── tests/
-│   └── adapter-fixtures/        synthetic DOM fixtures per adapter
-└── docs/                        PRD, ARCHITECTURE, UI-UX, IMPLEMENTATION (+ PRIVACY, TESTING, PLATFORM-COMPATIBILITY)
+│   ├── extension/    MV3: src/{adapters,content,background,storage,popup,options,onboarding}, manifest/, build.mjs
+│   └── desktop/      Electron: src/{main,shared,renderer}, electron-builder.yml, resources/
+├── packages/         shared-types, adapter-contracts, core, messaging
+├── tests/            adapter-fixtures, scroll-e2e, extension-e2e, desktop-e2e
+├── scripts/          zip-extension.mjs
+├── release/          extension zip (desktop installers are in apps/desktop/release)
+└── docs/
 ```
 
-Differences from SPEC §9 suggested layout: `core` is currently one package (no `scroll-engine/`, `anchors/` etc. sub-packages yet); `messaging`, `storage`, `settings`, `ui`, `apps/desktop`, `tests/unit`, `tests/extension-e2e`, `tests/desktop-e2e` are not created. Split packages out when a second consumer appears, not before.
+Differences from the SPEC §9 layout: `core` is one package (no `scroll-engine/`, `anchors/` split); there are no separate `storage`, `settings` or `ui` packages (storage lives in each app); unit tests sit next to the code, not in `tests/unit`.
 
 ## 4. Next tasks
 
-Phase 0/1:
-1. Implement the ChatGPT adapter against the `PlatformAdapter` contract (detect conversation, messages, roles, scroll container, reading blocks, top inset, composer, streaming state, `observeChanges`, `health`).
-2. Build synthetic ChatGPT fixtures in `tests/adapter-fixtures` plus adapter tests (including streaming without duplicates).
-3. Inspect a real ChatGPT conversation (manually, user-visible UI only) to confirm selectors, scroll container and keys; record findings and adapter version.
-4. Implement the scroll engine per [ARCHITECTURE.md](ARCHITECTURE.md) §4: capture, resolve, threshold correction, user-scroll priority, feedback-loop guard, fallback, Follow mode; unit tests with stubbed layout.
-5. Wire content script: adapter selection by URL, engine lifecycle, observer cleanup on navigation (ChatGPT is an SPA).
-6. Shadow DOM navigator: question list, search, jump, highlight, mode indicator, reduced-motion handling.
-7. MV3 manifest with ChatGPT-only host permissions; minimal service worker; popup (mode, position, navigator toggle, adapter status); settings persistence.
-8. Keyboard shortcuts (SPEC §13) in the extension.
-9. Manual run on long real conversations to meet the Phase 0 exit condition; document known limitations.
-10. Validate loopback WebSocket feasibility from an MV3 service worker (spike only, no product code) to close Phase 0.
-
-Then: optional Playwright real-layout tests; ESLint/Prettier clean-up; begin Phase 2 planning (pairing UX, authoritative-store decision for settings/bookmarks).
+1. Verify every adapter on its live site with the manual checklist; fix selectors; record dates and versions in [PLATFORM-COMPATIBILITY.md](PLATFORM-COMPATIBILITY.md). This is the main gate to calling anything "supported".
+2. Run the Windows installer on real Windows 10/11 (x64 and arm64 if possible).
+3. Obtain certificates; sign and notarize ([RELEASE.md](RELEASE.md) sections 2-3).
+4. Configure a publish feed and test auto-update.
+5. Chrome Web Store submission and final public privacy policy.
+6. Manual accessibility, multi-monitor and idle-resource measurements.
+7. Phase 6 only after the above, one native app at a time.
 
 ## 5. Open questions
 
-- Authority for Bookmarks and UserSettings when both apps are present (SPEC §11.2 says to define it; proposal in ARCHITECTURE §5).
-- Whether Phase 0 "validate loopback communication" requires a throwaway server now or can be a documented spike.
-- Option+Shift+letter shortcuts may collide with macOS special characters; verify.
-- SPEC §3 Use case D requires at least two adapters, so it cannot be demonstrated before Phase 3.
+- Whether `Option+Shift+letter` collides with macOS special characters on real keyboards (verify manually).
+- Retention for question labels held in the desktop's memory (privacy item).
+- SPEC §3 Use case D (cross-platform) is now technically possible but unverified on live sites.
+- Proposed contract changes from the prototype (`getBottomInset`, `messageOrdinal`, `follow-resumed`) were implemented; confirm nothing is left in SPEC to reconcile.
 
 ## 6. Status log
 
@@ -94,3 +80,10 @@ Lead updates this section. Newest entry last.
   - Finding: Chrome's native CSS scroll anchoring (`overflow-anchor`) already absorbs some above-viewport insertions; the extension e2e fixture disables it so the engine is what's tested. Check how the live ChatGPT scroller sets `overflow-anchor` during Phase 0 validation.
   - Proposed contract changes (not yet made): `PlatformAdapter.getBottomInset()` for the composer overlay in follow mode; `messageOrdinal` on `ReadingAnchor`; a `"navigation"` reason on `follow-paused`; a `follow-resumed` event + `isFollowPaused()` on `ScrollEngineApi`.
   - Next: validate selectors and Reading Lock on a real ChatGPT conversation (Phase 0 exit condition), then Phase 2 desktop companion.
+- 2026-12-06: Phases 2-5 built. Summary:
+  - Phase 2: Electron desktop app (main window, floating panel, tray/menu bar, global shortcuts, launch at login). Loopback WebSocket service on 127.0.0.1:47615-47617, protocol v1 in `packages/messaging`, pairing with a 12-character one-time code (5 min, 5 attempts), mutual HMAC-SHA256 device keys, origin check, rate limit, idle/session timeouts. Extension side: `desktop-link.ts`, `tab-tracker.ts`, `commands.ts`.
+  - Phase 3: Claude, Gemini and NotebookLM adapters (0.1.0; ChatGPT 0.2.0) with fixtures and a per-platform e2e (`platforms.spec.ts`). Selectors are unverified on live sites.
+  - Phase 4: bookmarks (notes, reopen, desktop list on demand, Alt+Shift+B), history, export/delete, onboarding in both apps, options page.
+  - Phase 5: electron-builder config (unsigned), mac dmg/zip arm64+x64, Windows NSIS x64+arm64 (built on macOS, not run on Windows), extension zip script, crash dumps, rotating log, diagnostics, updater plumbing ("not configured" without feed), bounds re-clamping, clean Windows uninstall.
+  - Tests at this point: 504 unit (21 files), 10 scroll e2e, 13 extension e2e, 12 desktop e2e, 2 packaged smoke. macOS packaged app smoke-tested.
+  - Open: live-site verification, Windows run, signing/notarization, update feed, Web Store. See [RELEASE.md](RELEASE.md).

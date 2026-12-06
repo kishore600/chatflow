@@ -4,15 +4,26 @@ Status: draft. Source of truth: `SPEC.md` (sections 4, 10, 14, 18). This file re
 
 ## Support matrix
 
-| Platform | Priority | Status | Notes |
-|---|---|---|---|
-| ChatGPT Web (`chatgpt.com`, `chat.openai.com`) | P0 | In development — unverified on live site | First adapter and acceptance-test platform. Fixture tests exist only in plan; no live-site pass recorded |
-| Claude Web | P1 | Not started | Add after the ChatGPT adapter is stable |
-| Gemini Web | P1 | Not started | Add after the ChatGPT adapter is stable |
-| NotebookLM Web | P1 | Not started | Add after the ChatGPT adapter is stable |
-| Perplexity Web | Later | Not started | Separate adapter and validation |
-| Other Chromium browsers (Edge, Brave, etc.) | Later | Not started | Verify extension APIs and install path first |
-| Native desktop AI apps (Claude Desktop, ChatGPT Desktop, Claude Code terminal) | — | Not supported | See reasons below |
+Status key: **implemented, fixture-tested, live site unverified** means the adapter passes its synthetic fixture suite and the extension e2e, but no selector has been checked against the real site. That is not a support claim (see Support rule).
+
+| Platform | Adapter version | Status | Live-site check | Notes |
+|---|---|---|---|---|
+| ChatGPT Web (`chatgpt.com`, `chat.openai.com`) | 0.2.0 | Implemented, fixture-tested, live site unverified | Not done | Selectors in `adapters/chatgpt/selectors.ts` |
+| Claude Web (`claude.ai`) | 0.1.0 | Implemented, fixture-tested, live site unverified | Not done | |
+| Gemini Web (`gemini.google.com`) | 0.1.0 | Implemented, fixture-tested, live site unverified | Not done | |
+| NotebookLM Web (`notebooklm.google.com`) | 0.1.0 | Implemented, fixture-tested, live site unverified | Not done | |
+| Perplexity Web | n/a | Not started | | |
+| Other Chromium browsers | n/a | Not tested | | Chrome 116+ is the target |
+| Native desktop AI apps (Claude Desktop, ChatGPT Desktop, Claude Code terminal) | n/a | Not supported | | See below |
+
+Versions come from `ADAPTER_VERSION` in each `apps/extension/src/adapters/<platform>/adapter.ts`.
+
+### Desktop companion
+
+| OS | Build | Status |
+|---|---|---|
+| macOS (arm64, x64) | dmg + zip, unsigned | Built; packaged app smoke-tested (arm64); dev build covered by the Electron e2e. Not notarized |
+| Windows (x64, arm64) | NSIS installer, unsigned | Built on macOS; **not run on Windows**. Not code-signed |
 
 Browser target for the first release: Google Chrome on Windows and macOS.
 
@@ -47,7 +58,7 @@ Copy this block into the PR for each new platform. Every item must be checked or
 
 ```
 Platform: ______________________   Adapter version: ________
-Host permission added (manifest host_permissions only, no wider): [ ]
+Host match added (manifest content_scripts matches; the manifest has no host_permissions): [ ]
 Reason for host permission documented in PRIVACY.md: [ ]
 
 Adapter contract (SPEC section 10)

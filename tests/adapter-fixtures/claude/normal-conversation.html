@@ -1,0 +1,43 @@
+<!-- Synthetic fixture: modeled on claude.ai's conversation DOM. Not captured from the live site. -->
+<div id="root">
+  <header id="hdr" data-testid="page-header"><button data-testid="chat-title-button">  Reversing   lists </button></header>
+  <main>
+    <div id="scroller" class="overflow-y-auto">
+      <div id="thread">
+        <div data-test-render-count="1">
+          <div data-testid="user-message" class="font-user-message">   How do I   reverse a list
+            in Python? </div>
+        </div>
+        <div data-test-render-count="1">
+          <div data-is-streaming="false">
+            <div class="font-claude-response">
+              <h2>Options</h2>
+              <p>Use slicing or <code>reverse()</code>.</p>
+              <ul>
+                <li>Slicing: <code>xs[::-1]</code><ul><li>returns a copy</li></ul></li>
+                <li><p>In place: <code>xs.reverse()</code></p></li>
+              </ul>
+              <blockquote><p>Note: reverse() returns None.</p></blockquote>
+              <pre><code>xs = [1, 2, 3]
+xs.reverse()</code></pre>
+              <table><tbody><tr><td><p>cell</p></td></tr></tbody></table>
+              <div data-testid="artifact-block"><p>Artifact card text</p><button><p>Open</p></button></div>
+            </div>
+          </div>
+        </div>
+        <div data-test-render-count="1">
+          <div data-testid="user-message">Now explain this in a very long way so that the label has to be truncated because it is definitely longer than eighty characters in total.</div>
+        </div>
+        <div data-test-render-count="1">
+          <div data-is-streaming="false"><div class="font-claude-response"><p>Sure.</p></div></div>
+        </div>
+      </div>
+    </div>
+    <div id="composer-wrap" class="sticky bottom-0">
+      <fieldset>
+        <div class="ProseMirror" contenteditable="true" role="textbox"></div>
+        <button type="button" aria-label="Send message">Send</button>
+      </fieldset>
+    </div>
+  </main>
+</div>

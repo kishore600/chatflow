@@ -4,6 +4,7 @@ import type { DetectedMessage, ReadingMode } from "@chatflow/shared-types";
 
 export interface NavigatorCallbacks {
   onSelect(messageKey: string): void;
+  onToggleBookmark(messageKey: string): void;
   onModeChange(mode: ReadingMode): void;
   onJumpToLatest(): void;
 }
@@ -14,6 +15,12 @@ export interface NavigatorState {
   activeKey: string | null;
   /** Short diagnostics-safe status line, or null when everything is fine. */
   notice: string | null;
+  platformName: string;
+  /** Message keys bookmarked in this conversation. */
+  bookmarkedKeys: ReadonlySet<string>;
+  /** Follow mode is on but the user scrolled away or navigated. */
+  followPaused: boolean;
+  theme: "system" | "light" | "dark";
 }
 
 const CSS = `
@@ -38,12 +45,21 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .tools input { flex:1; min-width:0; font: inherit; color: inherit; background: transparent; border:1px solid var(--line); border-radius:7px; padding:4px 8px; }
 .notice { margin: 0 10px 6px; color: var(--warn); font-size: 12px; }
 ol { list-style:none; margin:0; padding:0 6px 8px; overflow:auto; }
-li button { display:flex; gap:8px; width:100%; text-align:left; border:0; border-radius:7px; padding:6px; }
-li button:hover { background: var(--accent-soft); }
-li button[aria-current="true"] { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+li .jump { display:flex; gap:8px; text-align:left; border:0; border-radius:7px; padding:6px; }
+li .jump:hover { background: var(--accent-soft); }
+li .jump[aria-current="true"] { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
 .n { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 1.6em; }
 .label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .empty { color: var(--muted); padding: 10px 12px; }
+.root[data-theme="light"] { --bg:#ffffff; --fg:#1d1d1f; --muted:#6e6e73; --line:#e5e5ea; --accent:#2f6fed; --accent-soft:#2f6fed1a; --warn:#b25000; }
+.root[data-theme="dark"] { --bg:#1c1c1e; --fg:#f5f5f7; --muted:#a1a1a6; --line:#38383a; --accent:#5b8cff; --accent-soft:#5b8cff26; --warn:#ffb15c; }
+.sub { color: var(--muted); font-weight: 400; }
+li { display:flex; align-items:stretch; }
+li .jump { flex:1; min-width:0; }
+li .bm { border:0; padding:2px 6px; color: var(--muted); font-size:15px; line-height:1; }
+li .bm[aria-pressed="true"] { color: var(--accent); }
+.pill { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: var(--accent); color:#fff; border:0;
+  border-radius:999px; padding:8px 14px; font-weight:600; box-shadow:0 4px 14px rgba(0,0,0,.3); }
 .launcher { border-radius: 999px; padding: 6px 10px; background: var(--bg); box-shadow: 0 4px 14px rgba(0,0,0,.18); font-weight: 600; }
 [hidden] { display:none !important; }
 `;
@@ -57,8 +73,20 @@ export class InPageNavigator {
   private list: HTMLOListElement;
   private search: HTMLInputElement;
   private noticeEl: HTMLElement;
+  private rootEl: HTMLElement;
+  private titleEl: HTMLElement;
+  private pill: HTMLButtonElement;
   private modeButtons = new Map<ReadingMode, HTMLButtonElement>();
-  private state: NavigatorState = { mode: "manual", questions: [], activeKey: null, notice: null };
+  private state: NavigatorState = {
+    mode: "manual",
+    questions: [],
+    activeKey: null,
+    notice: null,
+    platformName: "",
+    bookmarkedKeys: new Set(),
+    followPaused: false,
+    theme: "system",
+  };
   private visible = false;
   private collapsed = false;
 
@@ -68,6 +96,7 @@ export class InPageNavigator {
     const style = document.createElement("style");
     style.textContent = CSS;
     const root = el("div", "root");
+    this.rootEl = root;
     shadow.append(style, root);
 
     this.launcher = el("button", "launcher") as HTMLButtonElement;
@@ -80,6 +109,7 @@ export class InPageNavigator {
 
     const head = el("div", "head");
     const title = el("span", "title");
+    this.titleEl = title;
     title.textContent = "Questions";
     const collapse = iconButton("–", "Collapse", () => this.setCollapsed(true));
     const close = iconButton("×", "Hide navigator (Alt+Shift+N)", () => this.setVisible(false));
@@ -115,7 +145,12 @@ export class InPageNavigator {
     this.list = document.createElement("ol");
 
     this.panel.append(head, modes, tools, this.noticeEl, this.list);
-    root.append(this.launcher, this.panel);
+    this.pill = el("button", "pill") as HTMLButtonElement;
+    this.pill.textContent = "Jump to latest ↓";
+    this.pill.title = "Jump to latest (Alt+Shift+J)";
+    this.pill.hidden = true;
+    this.pill.addEventListener("click", () => this.cb.onJumpToLatest());
+    root.append(this.launcher, this.panel, this.pill);
     this.applyVisibility();
   }
 
@@ -154,8 +189,23 @@ export class InPageNavigator {
     for (const [mode, b] of this.modeButtons) b.setAttribute("aria-pressed", String(mode === this.state.mode));
     this.noticeEl.textContent = this.state.notice ?? "";
     this.noticeEl.hidden = !this.state.notice;
-    if (next.questions && !sameKeys(prev.questions, next.questions)) this.renderList();
-    else if (next.activeKey !== undefined && next.activeKey !== prev.activeKey) this.renderActive();
+    this.pill.hidden = !this.state.followPaused;
+    if (next.platformName !== undefined) {
+      this.titleEl.replaceChildren(
+        this.state.platformName,
+        Object.assign(document.createElement("span"), { className: "sub", textContent: " · Questions" }),
+      );
+    }
+    if (next.theme !== undefined) {
+      if (this.state.theme === "system") this.rootEl.removeAttribute("data-theme");
+      else this.rootEl.dataset.theme = this.state.theme;
+    }
+    if (
+      (next.questions && !sameKeys(prev.questions, next.questions)) ||
+      (next.bookmarkedKeys && !sameSet(prev.bookmarkedKeys, next.bookmarkedKeys))
+    ) {
+      this.renderList();
+    } else if (next.activeKey !== undefined && next.activeKey !== prev.activeKey) this.renderActive();
   }
 
   private renderList() {
@@ -173,6 +223,7 @@ export class InPageNavigator {
     for (const { m, n } of items) {
       const li = document.createElement("li");
       const b = document.createElement("button");
+      b.className = "jump";
       b.dataset.key = m.key;
       const num = el("span", "n");
       num.textContent = String(n);
@@ -181,14 +232,21 @@ export class InPageNavigator {
       b.title = m.label ?? "";
       b.append(num, label);
       b.addEventListener("click", () => this.cb.onSelect(m.key));
-      li.append(b);
+      const marked = this.state.bookmarkedKeys.has(m.key);
+      const bm = el("button", "bm") as HTMLButtonElement;
+      bm.textContent = marked ? "★" : "☆";
+      bm.setAttribute("aria-pressed", String(marked));
+      bm.setAttribute("aria-label", `${marked ? "Remove bookmark from" : "Bookmark"} question ${n}`);
+      bm.title = marked ? "Remove bookmark" : "Bookmark this question";
+      bm.addEventListener("click", () => this.cb.onToggleBookmark(m.key));
+      li.append(b, bm);
       this.list.append(li);
     }
     this.renderActive();
   }
 
   private renderActive() {
-    for (const b of this.list.querySelectorAll<HTMLButtonElement>("button[data-key]")) {
+    for (const b of this.list.querySelectorAll<HTMLButtonElement>("button.jump")) {
       const active = b.dataset.key === this.state.activeKey;
       b.setAttribute("aria-current", String(active));
       if (active && this.visible && !this.collapsed) b.scrollIntoView({ block: "nearest" });
@@ -213,4 +271,8 @@ function iconButton(text: string, label: string, onClick: () => void) {
 
 function sameKeys(a: DetectedMessage[], b: DetectedMessage[]) {
   return a.length === b.length && a.every((m, i) => m.key === b[i]?.key && m.label === b[i]?.label);
+}
+
+function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>) {
+  return a.size === b.size && [...a].every((k) => b.has(k));
 }

@@ -3,14 +3,22 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "pnpm -r --filter ./apps/* build",
+    "build": "pnpm build:extension && pnpm build:desktop",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
     "test:e2e": "playwright test -c tests/scroll-e2e",
-    "test:extension": "pnpm build && playwright test -c tests/extension-e2e"
+    "test:extension": "pnpm build:extension && playwright test -c tests/extension-e2e",
+    "build:extension": "pnpm --filter @chatflow/extension build",
+    "build:desktop": "pnpm --filter @chatflow/desktop build",
+    "start:desktop": "pnpm --filter @chatflow/desktop start",
+    "package:extension": "pnpm build:extension && node scripts/zip-extension.mjs",
+    "package:mac": "pnpm build:desktop && pnpm --filter @chatflow/desktop exec electron-builder --mac",
+    "package:win": "pnpm build:desktop && pnpm --filter @chatflow/desktop exec electron-builder --win",
+    "test:desktop-e2e": "pnpm build && playwright test -c tests/desktop-e2e",
+    "test:all": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e && pnpm test:extension && pnpm test:desktop-e2e"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

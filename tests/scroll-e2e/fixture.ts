@@ -33,8 +33,11 @@ function html(kind: ScrollerKind): string {
     #header { position: sticky; top: 0; height: 48px; background: #eee; z-index: 1; }
     .msg { padding: 10px 16px; margin-bottom: 20px; }
     .msg p { margin: 0 0 12px; }
+    #composer { position: fixed; left: 0; right: 0; bottom: 0; height: 90px; background: rgba(200,200,255,.9); display: none; }
+    body.with-composer #composer { display: block; }
+    body.with-composer #thread { padding-bottom: 120px; }
   </style></head><body>
-    <div id="scroller"><div id="header">ChatFlow e2e</div><div id="thread"></div></div>
+    <div id="scroller"><div id="header">ChatFlow e2e</div><div id="thread"></div></div><div id="composer"></div>
   </body></html>`;
 }
 
@@ -73,6 +76,7 @@ function pageSetup(kind: ScrollerKind): void {
     getMessageElement: (k: string) => thread.querySelector<HTMLElement>(`[data-msg="${k}"]`),
     getReadingBlocks: (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLElement>("p")),
     getTopInset: () => 48,
+    getBottomInset: () => (w.bottomInset as number | undefined) ?? 0,
     getComposer: () => null,
     getStreamingState: () => "streaming",
     observeChanges: () => () => {},
@@ -103,6 +107,11 @@ function pageSetup(kind: ScrollerKind): void {
         w.pinned = { key: JSON.stringify(a), el: adapter.getReadingBlocks(msg(a.messageKey))[a.blockIndex]! };
       }
       return (w.pinned as { el: HTMLElement }).el.getBoundingClientRect().top - viewportTop();
+    },
+    /** Simulates a provider composer overlaying the bottom 90px of the viewport. */
+    enableComposer() {
+      document.body.classList.add("with-composer");
+      w.bottomInset = 90;
     },
     latestBottomGap() {
       const all = adapter.getMessages();

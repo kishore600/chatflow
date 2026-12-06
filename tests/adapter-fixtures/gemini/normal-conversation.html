@@ -1,0 +1,51 @@
+<!-- Synthetic fixture: modeled on Gemini's Angular DOM (custom elements). Not captured from the live site. -->
+<div id="app">
+  <top-bar-actions id="topbar"><span>Synthetic top bar</span></top-bar-actions>
+  <nav>
+    <div class="conversation selected"><span class="conversation-title">Reversing lists</span></div>
+    <div class="conversation"><span class="conversation-title">Other chat</span></div>
+  </nav>
+  <chat-window>
+    <infinite-scroller id="scroller">
+      <div class="chat-history" id="history">
+        <div class="conversation-container" id="c_0001">
+          <user-query>
+            <div class="query-text"><span class="cdk-visually-hidden">You said</span> <p class="query-text-line">   How do I   reverse a list
+              in Python? </p></div>
+          </user-query>
+          <model-response>
+            <message-content>
+              <div class="markdown">
+                <h2>Options</h2>
+                <p>Use slicing or <code>reverse()</code>.</p>
+                <ul>
+                  <li>Slicing: <code>xs[::-1]</code><ul><li>returns a copy</li></ul></li>
+                  <li><p>In place: <code>xs.reverse()</code></p></li>
+                </ul>
+                <blockquote><p>Note: reverse() returns None.</p></blockquote>
+                <pre><code>xs = [1, 2, 3]
+xs.reverse()</code></pre>
+                <table><tbody><tr><td><p>cell</p></td></tr></tbody></table>
+              </div>
+            </message-content>
+            <div class="actions"><button aria-label="Copy"><p>Copy</p></button></div>
+          </model-response>
+        </div>
+        <div class="conversation-container" id="c_0002">
+          <user-query>
+            <div class="query-text"><p class="query-text-line">Now explain the difference between sorted() and list.sort() in considerable detail, including stability, memory use, and key functions please</p></div>
+          </user-query>
+          <model-response>
+            <message-content aria-busy="true">
+              <div class="markdown"><p>sorted() returns a new list while sort() works in place</p></div>
+            </message-content>
+          </model-response>
+        </div>
+      </div>
+    </infinite-scroller>
+    <input-area-v2 id="input-area">
+      <rich-textarea><div class="ql-editor" contenteditable="true" role="textbox"><p><br></p></div></rich-textarea>
+      <button class="send-button stop" aria-label="Stop response">Stop</button>
+    </input-area-v2>
+  </chat-window>
+</div>

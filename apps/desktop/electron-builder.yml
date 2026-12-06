@@ -1,0 +1,86 @@
+# electron-builder config for the ChatFlow desktop companion.
+# Builds are UNSIGNED by default. To sign: set CSC_LINK/CSC_KEY_PASSWORD (Windows/macOS),
+# and APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID for notarization (see docs/RELEASE.md).
+appId: app.chatflow.desktop
+productName: ChatFlow
+copyright: Copyright © 2026 ChatFlow
+directories:
+  output: release
+  buildResources: resources
+# Everything the app needs at runtime is bundled into dist/ by esbuild (main/preload) and Vite (renderer),
+# so no node_modules are shipped.
+files:
+  - dist/**/*
+  - package.json
+  - "!**/*.map"
+extraResources:
+  - from: resources
+    to: resources
+    filter:
+      - "tray*.png"
+      - "trayTemplate*.png"
+      - "icon.png"
+asar: true
+npmRebuild: false
+# Electron fuses (flipped in the binary at package time). The packaged app can't be run as plain
+# Node, takes no --inspect / NODE_OPTIONS, and loads code only from its integrity-checked app.asar.
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  loadBrowserProcessSpecificV8Snapshot: false
+  # Left at the default: the renderer pages are served from file:// inside app.asar.
+publish: null
+
+mac:
+  category: public.app-category.productivity
+  icon: resources/icon.png
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  # Ad-hoc signed ("-"), no Developer ID, no hardened runtime. Ad-hoc signing is required: flipping
+  # the Electron fuses edits the binary, and Apple Silicon kills binaries whose signature no longer
+  # matches. For release set a Developer ID identity + hardenedRuntime + notarize (docs/RELEASE.md).
+  identity: "-"
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  extendInfo:
+    NSHumanReadableCopyright: Copyright © 2026 ChatFlow
+dmg:
+  title: ChatFlow ${version}
+  artifactName: ChatFlow-${version}-mac-${arch}.${ext}
+  contents:
+    - x: 140
+      y: 180
+    - x: 400
+      y: 180
+      type: link
+      path: /Applications
+
+win:
+  icon: resources/icon.png
+  target:
+    - target: nsis
+      arch: [x64, arm64]
+  artifactName: ChatFlow-${version}-win-${arch}.${ext}
+  signAndEditExecutable: false
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: ChatFlow
+  # Clean uninstall: remove app data, login item, logs (SPEC §14).
+  deleteAppDataOnUninstall: true
+  include: resources/installer.nsh
+  artifactName: ChatFlow-${version}-win-setup-${arch}.${ext}
+
+linux:
+  target: [AppImage]
+  category: Utility

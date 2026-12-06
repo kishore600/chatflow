@@ -8,7 +8,7 @@ import type {
 } from "@chatflow/shared-types";
 import * as S from "./selectors";
 
-export const ADAPTER_VERSION = "0.1.0";
+export const ADAPTER_VERSION = "0.2.0";
 
 const LABEL_MAX = 80;
 const COALESCE_MS = 100;
@@ -218,6 +218,42 @@ export function createChatGptAdapter(
     return 0;
   }
 
+  function findComposerContainer(): HTMLElement | null {
+    for (const sel of S.COMPOSER_CONTAINERS) {
+      try {
+        const el = doc.querySelector<HTMLElement>(sel);
+        if (el) return el;
+      } catch {
+        /* selector unsupported (e.g. :has) - try next */
+      }
+    }
+    const c = getComposer();
+    return c ? (c.closest<HTMLElement>("form") ?? c) : null;
+  }
+
+  /** Height of the composer block overlapping the bottom of the scroll viewport; 0 if none. */
+  function getBottomInset(): number {
+    const box = findComposerContainer();
+    if (!box) return 0;
+    const scroller = findScrollableAncestor();
+    // A static composer inside the scroller scrolls with content: not an overlay.
+    if (scroller && scroller.contains(box)) {
+      let positioned = false;
+      for (let el: HTMLElement | null = box; el && el !== scroller; el = el.parentElement) {
+        const pos = win.getComputedStyle(el).position;
+        if (pos === "sticky" || pos === "fixed" || pos === "absolute") positioned = true;
+      }
+      if (!positioned) return 0;
+    }
+    const r = box.getBoundingClientRect();
+    if (r.height <= 0) return 0;
+    const view = scroller
+      ? scroller.getBoundingClientRect()
+      : { top: 0, bottom: win.innerHeight };
+    if (r.bottom <= view.top || r.top >= view.bottom) return 0;
+    return Math.max(0, Math.round(view.bottom - Math.max(r.top, view.top)));
+  }
+
   function getStreamingState(): StreamingState {
     if (doc.querySelector(S.STOP_BUTTON) || doc.querySelector(S.STREAMING_CLASS)) return "streaming";
     if (doc.querySelector(S.SEND_BUTTON) || doc.querySelector(S.IDLE_FALLBACK)) return "idle";
@@ -294,6 +330,7 @@ export function createChatGptAdapter(
     getMessageElement: (key) => scan().entries.find((e) => e.message.key === key)?.element ?? null,
     getReadingBlocks,
     getTopInset,
+    getBottomInset,
     getComposer,
     getStreamingState,
     observeChanges,

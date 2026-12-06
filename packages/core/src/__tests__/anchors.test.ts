@@ -25,6 +25,7 @@ describe("anchors", () => {
       messageKey: "m2",
       blockIndex: 0,
       viewportOffset: -10,
+      messageOrdinal: 2,
       capturedAt: 1234,
     });
     expect(element).toBe(h.layout.blocks("m2")[0]);
@@ -90,6 +91,17 @@ describe("anchors", () => {
     h.layout.message("m2").remove();
     const resolved = resolveAnchor(captured.anchor, ctx, { messageOrdinal: captured.messageOrdinal })!;
     expect(resolved).toMatchObject({ kind: "fallback", exact: false, messageKey: "m3", relation: "after" });
+  });
+
+  it("uses the persisted messageOrdinal for fallback when no in-memory hint exists (reload/bookmark)", () => {
+    h.layout.container.scrollTop = 1000; // m4
+    const persisted = JSON.parse(JSON.stringify(captureAnchor(ctx)!.anchor));
+    expect(persisted.messageOrdinal).toBe(4);
+    h.layout.message("m4").remove();
+    h.layout.container.scrollTop = 0; // reading line now far away: proves ordinal, not position, is used
+    expect(resolveAnchor(persisted, ctx)).toMatchObject({ kind: "fallback", messageKey: "m5", relation: "after" });
+    // An explicit hint overrides the persisted ordinal.
+    expect(resolveAnchor(persisted, ctx, { messageOrdinal: 1 })).toMatchObject({ messageKey: "m1", relation: "after" });
   });
 
   it("returns null when no message survives", () => {

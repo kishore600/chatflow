@@ -35,6 +35,8 @@ export interface ReadingAnchor {
   /** Distance in CSS px from the scroll viewport's top edge to the anchor element's top edge. */
   viewportOffset: number;
   scrollContainerKey?: string;
+  /** Chronological index of the anchored message, so a persisted anchor can fall back to a neighbour. */
+  messageOrdinal?: number;
   capturedAt: number;
 }
 
@@ -64,16 +66,51 @@ export type ConversationDetectionResult =
       issues: string[];
     };
 
+export type BookmarkKind = "question" | "answer" | "anchor";
+
+/**
+ * Bookmarks are owned by the extension (chrome.storage.local). The desktop does not store them:
+ * it asks for the list when the user opens its bookmarks view and keeps it in memory only.
+ * `label` is a short excerpt the user chose to save.
+ */
 export interface Bookmark {
   id: string;
+  kind: BookmarkKind;
   platform: PlatformId;
   conversationKey: string;
   messageKey: string;
+  /** Page URL path for reopening the conversation (no query string or fragment). */
+  conversationPath?: string;
+  /** Title of the conversation when the bookmark was made (for grouping). */
+  conversationTitle?: string;
+  /** User-given name for the bookmark. Empty until the user sets one. */
   title?: string;
+  label?: string;
   note?: string;
   createdAt: number;
-  anchor?: Pick<ReadingAnchor, "blockIndex" | "textFingerprint" | "viewportOffset">;
+  updatedAt?: number;
+  anchor?: Pick<ReadingAnchor, "blockIndex" | "textFingerprint" | "viewportOffset" | "messageOrdinal">;
 }
+
+/** Reading history entry, owned by the extension. Metadata only. */
+export interface ConversationRecord {
+  platform: PlatformId;
+  conversationKey: string;
+  conversationPath?: string;
+  title?: string;
+  messageCount: number;
+  questionCount: number;
+  adapterStatus: AdapterStatus;
+  firstSeenAt: number;
+  lastSeenAt: number;
+}
+
+export const PLATFORM_NAMES: Record<PlatformId, string> = {
+  chatgpt: "ChatGPT",
+  claude: "Claude",
+  gemini: "Gemini",
+  notebooklm: "NotebookLM",
+};
 
 export interface UserSettings {
   readingMode: ReadingMode;
@@ -84,6 +121,12 @@ export interface UserSettings {
   userScrollIdleMs: number;
   showInPageNavigator: boolean;
   theme: "system" | "light" | "dark";
+  /** Record conversation titles/metadata in local reading history. */
+  keepReadingHistory: boolean;
+  /** True once the user has finished (or skipped) onboarding. */
+  onboardingComplete: boolean;
+  /** Send the active conversation's title to the paired desktop app (off by default). */
+  shareTitlesWithDesktop: boolean;
 }
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -93,4 +136,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   userScrollIdleMs: 600,
   showInPageNavigator: true,
   theme: "system",
+  keepReadingHistory: true,
+  onboardingComplete: false,
+  shareTitlesWithDesktop: false,
 };

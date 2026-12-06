@@ -11,6 +11,7 @@ declare function latestBottomGap(): number;
 declare function insertAbove(key: string, words: number): void;
 declare function streamInto(key: string, words: number): void;
 declare function watchFrames(fn: () => number): void;
+declare function enableComposer(): void;
 declare function nextFrames(n: number): Promise<void>;
 
 for (const kind of ["nested", "document"] as ScrollerKind[]) {
@@ -109,6 +110,28 @@ for (const kind of ["nested", "document"] as ScrollerKind[]) {
       });
       expect(paused.types).toContain("follow-paused");
       expect(paused.after).toBe(paused.before);
+    });
+
+    test("Follow Latest keeps the streaming bottom above the composer overlay (getBottomInset)", async ({ page }) => {
+      const gaps = await page.evaluate(async () => {
+        enableComposer();
+        await nextFrames(1);
+        engine.setMode("follow");
+        await nextFrames(1);
+        watchFrames(() => latestBottomGap());
+        for (let i = 0; i < 20; i++) {
+          streamInto("m29", 10);
+          await nextFrames(1);
+        }
+        const streamed = frameSamples.slice();
+        container.scrollTop = 0;
+        await nextFrames(2);
+        engine.jumpToLatest();
+        return { streamed, afterJump: latestBottomGap() };
+      });
+      expect(gaps.streamed.length).toBeGreaterThanOrEqual(15);
+      for (const g of gaps.streamed) expect(Math.abs(g - 90)).toBeLessThanOrEqual(1);
+      expect(Math.abs(gaps.afterJump - 90)).toBeLessThanOrEqual(1);
     });
 
     test("scrollToMessage comfortable lands below the sticky header", async ({ page }) => {

@@ -1,6 +1,8 @@
-import type { ReadingMode } from "@chatflow/shared-types";
-import type { ContentCommand, ContentStatus } from "../shared/messages";
+import { PLATFORM_NAMES, type ReadingMode } from "@chatflow/shared-types";
+import type { ActiveTabStatus, ContentResponse, DesktopCommand } from "../shared/messages";
+import { asActiveTabStatus, parseContentResponse } from "../shared/messages";
 import { loadSettings, saveSettings } from "../shared/settings";
+import { applyTheme, createPairForm, describeLink, watchLink } from "../ui/common";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -9,22 +11,30 @@ async function activeTabId(): Promise<number | undefined> {
   return tab?.id;
 }
 
-async function send(cmd: ContentCommand): Promise<ContentStatus | null> {
+async function send(cmd: DesktopCommand): Promise<ContentResponse | null> {
   const id = await activeTabId();
   if (id === undefined) return null;
   try {
-    return ((await chrome.tabs.sendMessage(id, cmd)) as ContentStatus | undefined) ?? null;
+    return parseContentResponse(await chrome.tabs.sendMessage(id, cmd));
   } catch {
     return null;
   }
 }
 
-function render(status: ContentStatus | null) {
+function statusOf(res: ContentResponse | null): ActiveTabStatus | null {
+  if (!res?.ok) return null;
+  return asActiveTabStatus(res.payload);
+}
+
+let lastStatus: ActiveTabStatus | null = null;
+
+function render(status: ActiveTabStatus | null) {
+  lastStatus = status;
   const statusEl = $("#status");
   const controls = $("#controls");
   const unsupported = $("#unsupported");
 
-  if (!status) {
+  if (!status?.platform) {
     statusEl.textContent = "Not on a supported site";
     statusEl.className = "status";
     controls.hidden = true;
@@ -32,10 +42,11 @@ function render(status: ContentStatus | null) {
     return;
   }
 
+  const name = PLATFORM_NAMES[status.platform];
   const ok = status.attached && status.adapterStatus !== "unsupported";
   statusEl.textContent = ok
-    ? `ChatGPT · ${status.questionCount} question${status.questionCount === 1 ? "" : "s"}`
-    : "ChatGPT · no conversation detected";
+    ? `${name} · ${status.questionCount} question${status.questionCount === 1 ? "" : "s"}`
+    : `${name} · no conversation detected`;
   statusEl.className = status.adapterStatus === "ready" ? "status" : "status warn";
   statusEl.title = status.issues.join("\n");
   controls.hidden = false;
@@ -45,24 +56,61 @@ function render(status: ContentStatus | null) {
     b.setAttribute("aria-pressed", String(b.dataset.mode === status.mode));
     b.disabled = !ok;
   }
-  $<HTMLButtonElement>("#latest").disabled = !ok;
+  for (const id of ["#latest", "#bookmark"]) $<HTMLButtonElement>(id).disabled = !ok;
+  $<HTMLButtonElement>("#composer").disabled = status.adapterStatus === "unsupported";
+}
+
+async function run(cmd: DesktopCommand, doneText?: string) {
+  const res = await send(cmd);
+  const status = statusOf(res);
+  if (status) render(status);
+  $("#action-result").textContent = res && !res.ok ? res.error.message : (doneText ?? "");
 }
 
 async function main() {
   const settings = await loadSettings();
+  applyTheme(settings.theme);
   const showNav = $<HTMLInputElement>("#show-nav");
   showNav.checked = settings.showInPageNavigator;
   showNav.addEventListener("change", () => void saveSettings({ showInPageNavigator: showNav.checked }));
 
   for (const b of document.querySelectorAll<HTMLButtonElement>(".modes button")) {
-    b.addEventListener("click", async () => {
-      render(await send({ type: "SET_READING_MODE", mode: b.dataset.mode as ReadingMode }));
-    });
+    b.addEventListener("click", () => void run({ type: "SET_READING_MODE", mode: b.dataset.mode as ReadingMode }));
   }
-  $("#latest").addEventListener("click", async () => render(await send({ type: "JUMP_TO_LATEST" })));
-  $("#navigator").addEventListener("click", async () => render(await send({ type: "TOGGLE_NAVIGATOR" })));
+  $("#latest").addEventListener("click", () => void run({ type: "JUMP_TO_LATEST" }));
+  $("#navigator").addEventListener("click", () => void run({ type: "TOGGLE_NAVIGATOR" }));
+  $("#bookmark").addEventListener("click", async () => {
+    const res = await send({ type: "BOOKMARK_CURRENT" });
+    $("#action-result").textContent = res?.ok ? "Bookmark saved." : (res?.error.message ?? "Could not bookmark.");
+  });
+  $("#composer").addEventListener("click", async () => {
+    const res = await send({ type: "FOCUS_COMPOSER" });
+    $("#action-result").textContent = res?.ok ? "Message box focused." : (res?.error.message ?? "Could not find the message box.");
+    if (res?.ok) window.close();
+  });
+  $("#open-options").addEventListener("click", (e) => {
+    e.preventDefault();
+    void chrome.runtime.openOptionsPage();
+  });
 
-  render(await send({ type: "GET_STATUS" }));
+  // Desktop row
+  const pairHost = $("#pair-host");
+  const connect = $<HTMLButtonElement>("#connect-desktop");
+  let paired = false;
+  watchLink((s) => {
+    $("#desktop-status").textContent = describeLink(s);
+    paired = s.state !== "unpaired";
+    connect.hidden = paired;
+    if (paired) pairHost.hidden = true;
+  });
+  connect.addEventListener("click", () => {
+    if (!pairHost.firstChild) pairHost.append(createPairForm());
+    pairHost.hidden = !pairHost.hidden;
+    pairHost.querySelector("input")?.focus();
+  });
+
+  render(statusOf(await send({ type: "GET_STATUS" })));
+  void lastStatus;
 }
 
 void main();
